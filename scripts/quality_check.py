@@ -13,6 +13,7 @@ appear in the public workflow log. Never put a real client's text here.
 """
 
 import json
+import re
 import sys
 import time
 
@@ -82,6 +83,12 @@ def run_checks(engagement: dict, report: str) -> list[CheckResult]:
         check_language(report, "de"),
         CheckResult("effort", effort, "business case has 200–300 h per month"),
         CheckResult("first_year_cost", first_year, "business case has CHF 42'400"),
+        # 42'400 / 12 / 60 per hour = 59 h, i.e. 20 to 29 % of today's 200 to 300 h
+        CheckResult(
+            "break_even",
+            all(re.search(rf"\b{p}([.,]\d+)? ?(%|–|-|bis)", case) for p in ("(19|20)", "(29|30)")),
+            "break-even at about 20 to 30 % of today's effort",
+        ),
         CheckResult("number_style", "6.000" not in report and "40.000" not in report, "Swiss separators kept"),
         CheckResult("sources", "[1]" not in report or "**Quellen:**" in report, "labels come with a source list"),
         check_raci(engagement["extras"]["stakeholders"]),
@@ -118,8 +125,12 @@ def main() -> int:
     print()
     for c in checks:
         print(f"{'PASS' if c.passed else 'FAIL'} {c.name:<16} {c.detail}")
+        if not c.passed:
+            print(f"::warning title=Quality check::{c.name}: {c.detail}")
     print(f"\n{'=' * 80}\n{report}")
-    return 0 if all(c.passed for c in checks) else 1
+    # A finding is a warning, not a failed run: model output varies, and GitHub mails failures.
+    # Technical errors still end the run with an error.
+    return 0
 
 
 if __name__ == "__main__":

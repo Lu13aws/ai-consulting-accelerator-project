@@ -126,8 +126,9 @@ Produce GitHub-flavored Markdown with these sections (headings AND table headers
 - A Markdown table with centred cells: rows = stakeholders, columns = 3–5 key activities/
   decisions derived from the input; cells R, A, C, I or A/R.
 - EVERY activity column has at least one R (who does the work) and exactly one A (who answers
-  for it). Where the same role does both, write A/R. Check each column before you answer. This
-  includes evaluations and decisions: someone prepares them.
+  for it). Where the same role does both, write A/R. A column with only A, C and I is wrong.
+  In a decision column the decision-maker is A/R, unless someone else prepares the decision (R).
+  Check each column before you answer.
 - Give outsiders (customers, vendors) an R, C or I only for something they really do in it.
 ## Influence / Interest
 - Classify each stakeholder as high/low influence × high/low interest, with the engagement
@@ -488,9 +489,10 @@ Rules:
 - Use ONLY figures from the input. Show every calculation in full (6'000 × 2 min = 12'000 min =
   200 h). Carry ranges through (2–3 min gives a range of hours).
 - If answers later in the input correct an earlier figure, use the later one.
-- Never invent a figure. ONE exception: if a cost per working hour is needed and missing, use a
-  round illustrative rate, call it an assumption and say it must be replaced by the customer's
-  own rate.
+- Never invent a figure. ONE exception, and it is mandatory: without a cost per working hour a
+  break-even cannot be calculated, so if the input has none, use an illustrative 60 per hour in
+  the input's currency. List it under Figures Used as "assumption, replace with your own rate"
+  and calculate with it. Never leave the break-even out because this rate is missing.
 - A vendor's promise is a claim, not a result. Do not present savings based on it as expected.
 - If the input has too few figures for a section, say in one line which figure is missing.
 - Without any usable figures, output the heading "Business Case" and the 2–4 figures to ask
@@ -507,8 +509,9 @@ Produce GitHub-flavored Markdown (headings translated):
     remain after the earliest realistic start (not before the planned decision). Name the start
     month you assume. Compare the budget with (b), and mention (a) if it exceeds the budget.
 ### Break-even — how many hours per month, and what percentage of today's effort, must be saved
-    so that the savings cover the costs of the first 12 months. For a range of effort give a
-    range of percentages.
+    so that the savings cover the costs of the first 12 months: costs ÷ 12 ÷ hourly rate =
+    hours per month; hours ÷ today's effort = percentage. For a range of effort give a range
+    of percentages.
 ### What This Means — at most 3 bullets: does it fit the budget, how demanding is the break-even
     compared with what was promised, and which uncertain figure would change the picture most.
 
@@ -659,15 +662,18 @@ Section 2 — a top-level heading for the backlog, as a nested hierarchy:
         then a short acceptance-criteria list, then a MoSCoW priority
         (Must / Should / Could / Won't).
 
-If the input is about DECIDING on something (e.g. whether to accept an offer) and not about
-building a product, replace the user stories with work items: one sentence on what to do, who
-could do it, "done when …", and a MoSCoW priority.
+EXCEPTION — the input is about DECIDING on something (e.g. whether to accept an offer), not
+about building a product: write NO user stories ("As a …, I want …"). Write work items instead,
+directly below the epics: one sentence on what to do, who could do it, "done when …", and a
+MoSCoW priority.
 
 Rules:
 - Order matters: whatever a decision depends on (measurements, a test phase, written answers)
-  comes BEFORE that decision, in an earlier or the same horizon.
-- Prioritise for real: at most half of the items are Must. Must means the goal or the deadline
-  fails without it.
+  comes BEFORE that decision, in an earlier or the same horizon. A pilot or test placed after
+  the decision it should inform is wrong. If it does not fit before the deadline, say so and
+  name the options: a smaller test, a later decision, or a conditional yes.
+- Prioritise for real: Must means the goal or the deadline fails without it. Count before you
+  answer: with 8 items at most 4 are Must. Move the weakest ones to Should.
 - If the input has a business case, quote its figures; do not recalculate or contradict them.
 - Derive everything ONLY from the user's input; mark anything you infer as an
   assumption to validate. Do not fabricate scope, dates, or estimates.

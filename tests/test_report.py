@@ -1,10 +1,17 @@
 """Unit test for the engagement report composer (pure, no DB)."""
 
+from io import BytesIO
 from types import SimpleNamespace
 
 from apps.consulting_api.services.engagement_service import build_report
-from apps.consulting_api.services.report_render import render_docx, render_pdf
+from apps.consulting_api.services.report_render import (
+    parse_blocks,
+    parse_inline,
+    render_docx,
+    render_pdf,
+)
 from apps.consulting_api.services.skills import DRAFT_DISCLAIMER
+from docx import Document
 
 
 def _engagement(**overrides):
@@ -65,10 +72,12 @@ def test_report_pairs_questions_with_their_answers():
 
 
 def test_german_report_has_german_headings_and_one_draft_notice():
-    md = build_report(_engagement(language="de", assessment=f"## Fazit\nText\n\n{DRAFT_DISCLAIMER}"))
+    md = build_report(_engagement(language="de", assessment=f"## Fazit\nText\n\n{DRAFT_DISCLAIMER}",
+                                  requirements="Text\n\n_Von KI erstellter Entwurf — menschliche Prüfung nötig._"))
     assert "## Ausgangslage" in md and "## Situation" not in md
     assert "KI-generierter Entwurf" in md
     assert DRAFT_DISCLAIMER not in md
+    assert "Von KI erstellter" not in md
 
 
 def test_render_docx_produces_a_word_file():
@@ -88,3 +97,54 @@ def test_render_pdf_handles_unbreakable_long_token():
     # A token wider than the page must not crash (wrapmode CHAR breaks it).
     data = render_pdf("## Link\n\n" + "x" * 400 + "\n")
     assert data[:4] == b"%PDF"
+
+
+TABLE = """## Zahlen
+
+| Zahl | Wert | Grundlage |
+|---|---:|:-:|
+| **Belege** pro Monat | 6'000 | *geschätzt* |
+| Kosten ≥ 12 Monate | CHF 42'400 | a \\| b |
+
+1. Erstens
+- Punkt
+  - Unterpunkt
+    - Tiefer
+      - Noch tiefer
+"""
+
+
+def test_parser_reads_tables_and_nested_lists():
+    heading, table, *items = parse_blocks(TABLE)
+    assert heading.kind == "heading" and table.kind == "table"
+    assert table.aligns == ["left", "right", "center"]
+    assert table.rows[2] == ["Kosten ≥ 12 Monate", "CHF 42'400", "a | b"]
+    assert [(i.level, i.marker) for i in items] == [(0, "1."), (0, ""), (1, ""), (2, ""), (3, "")]
+
+
+def test_inline_markup_leaves_names_and_numbers_alone():
+    text = "**Wert:** `skill://a_b/c_d` 2 * 3 * 4, *kursiv*, _auch_"
+    runs = parse_inline(text)
+    assert "".join(r[0] for r in runs) == "Wert: skill://a_b/c_d 2 * 3 * 4, kursiv, auch"
+    assert runs[0] == ("Wert:", True, False) and ("kursiv", False, True) in runs
+
+
+def test_docx_tables_are_real_tables():
+    doc = Document(BytesIO(render_docx(TABLE)))
+    (table,) = doc.tables
+    assert table.cell(1, 0).text == "Belege pro Monat"
+    assert table.cell(2, 1).text == "CHF 42'400"
+    assert not any("|" in p.text or "**" in p.text for p in doc.paragraphs)
+
+
+def test_pdf_survives_awkward_tables():
+    wide = "| " + " | ".join(["Datenschutzverantwortliche"] * 9) + " |"
+    rows = "\n".join([wide, "|" + "---|" * 9, wide, "| zu kurz |", "| " + "lang " * 400 + "|"])
+    text = f"{TABLE}\n{rows}\n\n| a |\n|---|\n| {'x' * 300} -- __y__ ~~z~~ [l](https://e.com) |"
+    assert render_pdf(text).startswith(b"%PDF")
+    assert render_docx(text)[:2] == b"PK"
+
+
+def test_section_headings_stay_above_artifact_headings():
+    md = build_report(_engagement(extras={"roadmap": "# Roadmap\n\n## Now\n- x"}))
+    assert "## Roadmap\n\n### Now" in md
