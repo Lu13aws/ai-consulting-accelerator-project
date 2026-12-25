@@ -10,6 +10,7 @@ from apps.consulting_api.services.skills import (
 )
 
 EXPECTED_SKILLS = {
+    "consulting.match-tickets",
     "consulting.structure-business-problem",
     "consulting.structure-requirements",
     "consulting.analyze-stakeholders",
@@ -72,7 +73,7 @@ def test_system_prompt_enforces_language_and_disclaimer(skill: StructuringSkill)
     # Language fidelity is a hard requirement (CLAUDE.md principle #6)
     assert "language" in prompt
     # The prompt instructs the model to emit the draft disclaimer. The backlog is JSON: the app adds it.
-    assert "disclaimer" in prompt or skill.name == "consulting.structure-backlog"
+    assert "disclaimer" in prompt or skill.name in ("consulting.structure-backlog", "consulting.match-tickets")
 
 
 def test_draft_disclaimer_marks_output_as_review_draft():

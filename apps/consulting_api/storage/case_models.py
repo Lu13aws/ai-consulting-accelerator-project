@@ -40,7 +40,8 @@ class Case(Base):
 
     backlog_draft: Mapped[dict | None] = mapped_column(JSONB)  # as generated, for the acceptance rate
     backlog: Mapped[dict | None] = mapped_column(JSONB)  # as edited by the person
-    # Per target: {"github": {"destination", "done", "error", "items": {"S1": {"key", "url", ...}}}}
+    # Per target: {"github": {"destination", "done", "error", "items": {"S1": {"key", "url", ...}},
+    # "check": open tickets that resemble an item, "choices": what the person decided about them}}
     handover: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)

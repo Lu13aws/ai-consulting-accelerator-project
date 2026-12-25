@@ -184,12 +184,13 @@ _TEXT = {
         "priority": "Priorität", "depends": "Abhängig von", "source": "Herkunft",
         "assumption": "Annahme, zu bestätigen", "feature": "Feature", "assumptions": "Annahmen",
         "note": "KI-gestützter Entwurf, von einem Menschen geprüft und freigegeben.",
+        "addition": "Ergänzung",
     },
     "en": {
         "story": "As {role}, I want {goal}, so that {benefit}.", "criteria": "Acceptance criteria",
         "priority": "Priority", "depends": "Depends on", "source": "Origin",
         "assumption": "Assumption, to be confirmed", "feature": "Feature", "assumptions": "Assumptions",
-        "note": "AI-assisted draft, reviewed and approved by a person.",
+        "note": "AI-assisted draft, reviewed and approved by a person.", "addition": "Addition",
     },
 }
 

@@ -19,7 +19,7 @@ const STEPS = [
   },
   {
     title: "Übergabe",
-    text: "Tickets entstehen in GitHub oder Jira, verknüpft und mit Akzeptanzkriterien. Bricht die Übergabe ab, geht sie ohne doppelte Tickets weiter.",
+    text: "Die KI vergleicht mit den offenen Tickets in GitHub oder Jira. Ein Mensch wählt: Bestehendes verwenden, ergänzen oder neu anlegen. Bricht die Übergabe ab, geht sie ohne doppelte Tickets weiter.",
   },
 ];
 
@@ -39,7 +39,7 @@ const PARTS = [
 ];
 
 const LIMITS = [
-  "Die KI kennt weder den Code noch das bestehende Backlog. Was sie über Auswirkungen ableitet, ist als Annahme gekennzeichnet.",
+  "Die KI kennt den Code nicht, und bestehende Tickets sieht sie erst bei der Übergabe. Was sie über Auswirkungen ableitet, ist als Annahme gekennzeichnet.",
   "Der Umfang wird nur grob als S, M oder L eingeordnet. Aufwand schätzt das Team.",
   "Diese Anwendung ist für erfundene Fälle gedacht, nicht für Firmen- oder Kundendaten.",
 ];

@@ -24,6 +24,8 @@ service for customers. The UI shows **one flow with two entries**, change reques
 - Routes `/api/v1/consulting/cases*`, service `case_service.py`, table `consulting_cases` (engagement DB).
 - The model only drafts. Status, Definition of Ready, comparison and tickets are plain code
   (`backlog.py`, `handover.py`). Nothing is created outside before approval 2.
+- Before the handover the open tickets are compared (`match-tickets`, `ticket_match.py`). The person decides about
+  every overlap; the server refuses a handover without comparison or with an open decision.
 - Tokens for GitHub and Jira come with each request. Never store or log them, never put them in
   `ai-platform/app-secrets` (shared with other Lambdas).
 - UI in German, design of bridging-data.com (Data Blue `#0700FE`, Montserrat, Exo 2, square edges).
@@ -368,6 +370,7 @@ a taxonomy for the UI/workflow, not separate systems.
 | `compliance.assess-maturity` | v1.0 | analysis | Assess AI project compliance maturity (NIST AI RMF / GDPR-DSG / AWS WA Security) → prioritised gap analysis + recommended artifacts. First skill in the `compliance.` namespace; an assist for a qualified advisor, not a legal determination |
 | `consulting.assess-ai-governance` | v1.0 | analysis | Governance readiness for a planned AI system: EU AI Act risk class + NIST AI RMF (GOVERN/MAP/MEASURE/MANAGE) gaps + artifacts. Organisational structures/accountability — a gap analysis, not certification (technical controls → `compliance.assess-maturity`) |
 | `consulting.structure-backlog` | v1.2 | delivery | Approved scope → epics, features, stories as JSON, validated by `backlog.py` |
+| `consulting.match-tickets` | v1.0 | delivery | Approved backlog vs open tickets of the target → overlaps (same/similar) as JSON, checked by `ticket_match.py`; the person decides |
 | `consulting.structure-roadmap` | v1.2 | delivery | Now/Next/Later roadmap + agile backlog (Epic → Feature → User Story) |
 | `consulting.articulate-value` | v1.0 | delivery | Translate a technical initiative into an executive value narrative: transformation story, KPI mapping, stakeholder benefits, headline value statement — never invents figures |
 

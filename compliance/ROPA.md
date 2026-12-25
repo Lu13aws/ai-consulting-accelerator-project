@@ -37,7 +37,7 @@
 ## Processing Activity 2 — Structuring Skills
 | Field | Detail |
 |---|---|
-| Purpose | Turn free-text business context into framework-aligned drafts (20 named skills) |
+| Purpose | Turn free-text business context into framework-aligned drafts (21 named skills) |
 | Legal basis | Legitimate interest (demo) |
 | Data categories | User-entered business situation text (may contain personal data **if the user includes it**) |
 | Data subjects | Whoever the user chooses to describe (admin-controlled; test data only today) |
@@ -59,13 +59,13 @@
 ## Processing Activity 3b — Cases (change request or new project to backlog)
 | Field | Detail |
 |---|---|
-| Purpose | Request, answers, analysis, backlog and the record of created tickets |
+| Purpose | Request, answers, analysis, backlog, the record of created tickets, and open tickets of the target system that overlap |
 | Legal basis | Legitimate interest (demo, invented cases only) |
 | Data categories | User-entered free text; no access keys (GitHub/Jira tokens are used for the request and not stored) |
 | Data subjects | None intended; whoever the user describes |
 | Storage | `consulting_cases` table, same database as the engagements (**shared, gap G1**) |
 | Retention | Kept until deleted in the UI; tickets already created stay in the target system |
-| Recipients / processors | OpenAI (inference); GitHub or Atlassian only when the user starts a handover |
+| Recipients / processors | OpenAI (inference, for the comparison also title and first 300 characters of up to 300 open tickets); GitHub or Atlassian only when the user starts a comparison or handover |
 
 ## Processing Activity 4 — Organizational Memory (skills & projects)
 | Field | Detail |

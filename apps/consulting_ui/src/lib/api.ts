@@ -64,11 +64,23 @@ export interface Backlog {
   assumptions: string[];
 }
 
+/** For an item that resembles an open ticket. */
+export type Choice = "create" | "use" | "extend";
+
+export interface TicketMatch {
+  relation: "same" | "similar";
+  ticket: { key: string; url: string; title: string };
+  reason: string;
+}
+
 export interface HandoverRecord {
   destination: string;
   done: boolean;
   error: string | null;
-  items: Record<string, { key: string; url: string }>;
+  items: Record<string, { key: string; url: string; reused?: "use" | "extend" }>;
+  // Missing in handovers from before the comparison existed.
+  check?: { read: number; more: boolean; matches: Record<string, TicketMatch> };
+  choices?: Record<string, Choice>;
 }
 
 export interface CaseSummary {
@@ -97,9 +109,10 @@ export interface CaseDetail extends CaseSummary {
 
 export type NewCase = Pick<CaseDetail, "kind" | "title" | "request" | "context">;
 
-export type HandoverTarget =
+export type HandoverTarget = { choices?: Record<string, Choice> } & (
   | { target: "github"; repository: string; token: string }
-  | { target: "jira"; site: string; project: string; email: string; token: string };
+  | { target: "jira"; site: string; project: string; email: string; token: string }
+);
 
 export type ExportFormat = "csv" | "md" | "docx" | "pdf";
 
@@ -183,6 +196,7 @@ export const api = {
   approveScope: (c: CaseDetail) => step(c, "approve-scope"),
   saveBacklog: (id: string, backlog: Backlog) => json<CaseDetail>("PUT", `/cases/${id}/backlog`, backlog),
   approveBacklog: (c: CaseDetail) => step(c, "approve-backlog"),
+  compareTickets: (c: CaseDetail, target: HandoverTarget) => step(c, "compare-tickets", target),
   /** One call creates as many tickets as fit into its time; `HandoverRecord.done` says if any are left. */
   handOver: (c: CaseDetail, target: HandoverTarget) => step(c, "handover", target),
 
