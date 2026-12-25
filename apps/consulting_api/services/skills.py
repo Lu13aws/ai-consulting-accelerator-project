@@ -938,7 +938,8 @@ Rules:
 - Between 3 and 12 stories in total. Prefer few complete stories to many thin ones.
 - The app builds one sentence from role, goal and benefit and adds the words in between. Leave those
   words out, but the finished sentence must be grammatical. benefit is a full clause with a subject:
-  English: "As a {role}, I want to {goal} so that {benefit}." benefit: "I do not have to type it"
+  English: "As {role}, I want {goal}, so that {benefit}." role: "a customer", goal: "to upload a
+  photo", benefit: "I do not have to type the reading"
   German: "Als {role} möchte ich {goal}, damit {benefit}." goal: "ein Foto hochladen",
   benefit: "ich den Stand nicht abtippen muss" (never "den Stand nicht abtippen müssen")
 - Each story: 2 to 5 acceptance criteria, written as statements a tester can confirm or refute, never
