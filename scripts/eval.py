@@ -107,6 +107,27 @@ CASES: list[dict] = [
             "goals": "Reduce ramp time; standardize onboarding; capture tribal knowledge.",
         },
     },
+    {
+        "id": "change-impact-de",
+        "skill": "consulting.change-impact",
+        "lang": "de",
+        "inputs": {
+            "change_request": "Mitarbeitende sollen Ferien auch halbtags beantragen können, bisher geht nur ganztags.",
+            "system_context": "Interne Webanwendung für Ferienanträge mit Freigabe durch die Teamleitung und "
+            "monatlichem Export an die Lohnbuchhaltung.",
+        },
+    },
+    {
+        "id": "change-impact-en",
+        "skill": "consulting.change-impact",
+        "lang": "en",
+        "inputs": {
+            "change_request": "Employees should be able to request half days of leave. Today only full days work.",
+            "system_context": "Internal web application for leave requests with approval by the team lead and a "
+            "monthly export to payroll.",
+        },
+        "sections": ["## What Changes", "## Affected Areas", "## Proposed Scope"],
+    },
     # ── language balance (DE variants of the EN-only structured skills) ──
     {
         "id": "requirements-de",

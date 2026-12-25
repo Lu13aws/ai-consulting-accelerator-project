@@ -1,7 +1,7 @@
 name: Quality check
 
-# Manual only: Actions > Quality check > Run workflow. Runs one invented engagement through the
-# live API, prints checks and the report, and deletes the engagement again. Costs a few cents.
+# Manual only: Actions > Quality check > Run workflow. Runs two invented cases through the
+# live API, prints checks and the reports, and deletes the cases again. Costs a few cents.
 # AWS access via OIDC (scripts/setup_github_oidc.py): no stored keys, main only.
 
 on:
@@ -49,5 +49,5 @@ jobs:
           aws-region: eu-central-1
           mask-aws-account-id: true
 
-      - name: Run the example engagement
+      - name: Run the example cases
         run: uv run python -m scripts.quality_check

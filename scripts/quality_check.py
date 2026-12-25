@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
-Quality check of the LIVE engagement flow with one fixed, invented case (a fiduciary office
-deciding on an AI offer): discovery, one answer round, conclusion, all downstream steps.
+Quality check of the LIVE flow with two fixed, invented cases: a change request (meter reading by
+photo) and a new project (a fiduciary office with an AI offer). Each runs from the request to the
+approved backlog; the handover is left out because it needs access to a ticket system.
 
-Prints the duration of every step, rule-based checks and the full report, then deletes the
-engagement again. Complements scripts/eval.py, which tests single skills on a local setup.
+Prints the duration of every step, rule-based checks and both reports, then deletes the cases
+again. Complements scripts/eval.py, which tests single skills on a local setup.
 
     uv run python scripts/quality_check.py     # needs lambda:InvokeFunction, costs a few cents
 
-Run it before and after a prompt or model change. The case is invented, so its report may
+Run it before and after a prompt or model change. The cases are invented, so their reports may
 appear in the public workflow log. Never put a real client's text here.
 """
 
@@ -18,28 +19,48 @@ import sys
 import time
 
 import boto3
+from apps.consulting_api.services.backlog import Backlog, backlog_markdown
 from apps.consulting_api.services.eval_checks import (
     CheckResult,
     check_language,
     check_method_sources,
     check_must_share,
-    check_raci,
 )
 from botocore.config import Config
 
 REGION = "eu-central-1"
 FUNCTION_NAME = "ai-consulting-api"
-BASE = "/api/v1/consulting/engagements"
-API_GATEWAY_LIMIT = 30  # seconds; a slower step fails in the browser
+BASE = "/api/v1/consulting/cases"
+API_GATEWAY_LIMIT = 30  # seconds; past it the browser has to wait for the saved result
 
-SITUATION = """\
+CHANGE_REQUEST = {
+    "kind": "change_request",
+    "title": "Zählerstand per Foto melden",
+    "request": (
+        "Kundinnen und Kunden sollen ihren Zählerstand im Kundenportal per Foto melden können, statt ihn von "
+        "Hand einzutippen. Das Portal soll den Stand aus dem Foto lesen und zur Bestätigung anzeigen. Grund: "
+        "Bei der Ablesung im Herbst sind viele gemeldete Werte falsch, meistens Zahlendreher."
+    ),
+    "context": (
+        "Energieversorger mit rund 18'000 Zählern. Das Kundenportal ist eine Webanwendung mit Login und einem "
+        "Formular mit Zählernummer, Stand und Datum. Eine Nachtverarbeitung übergibt die Werte an das "
+        "Abrechnungssystem, das unplausible Werte in eine Liste für den Kundendienst schreibt."
+    ),
+}
+CHANGE_ANSWERS = """\
+- Pro Herbst sind rund 900 Werte falsch. Eine Korrektur dauert 8 Minuten.
+- Fotos dürfen nur bis zur Rechnung gespeichert bleiben. Nur der Kundendienst darf sie sehen.
+- Die Meldung von Hand muss weiterhin möglich sein.
+- Die Plausibilitätsprüfung im Abrechnungssystem ändern wir nicht."""
+
+PROJECT_REQUEST = """\
 Ein Treuhandbüro in der Ostschweiz mit 14 Mitarbeitenden betreut rund 220 KMU-Mandate (Buchhaltung, Lohn, MWST, Steuern). Belege kommen per Post, Mail und als Handyfoto. Drei Sachbearbeitende erfassen sie von Hand in der Buchhaltungssoftware. In den Monaten der MWST-Abrechnung fallen regelmässig Überstunden an, und Kunden warten oft über eine Woche auf Rückfragen.
 
 Ein Softwareanbieter hat eine KI-Lösung für die automatische Belegerfassung offeriert: CHF 28'000 Einführung und CHF 1'200 pro Monat. Er verspricht 70 % weniger Erfassungsaufwand. Die Geschäftsleitung ist interessiert, kann das Angebot aber nicht beurteilen. Zwei langjährige Mitarbeitende sind skeptisch. Unklar ist auch, wo die Kundendaten verarbeitet werden.
 
 Die Geschäftsleitung will bis Ende März entscheiden, ob sie das Angebot annimmt."""
 
-ANSWERS = """\
+PROJECT_ANSWERS = """\
 - Pro Monat fallen rund 6'000 Belege an, etwa 40 % davon auf Papier oder als Foto.
 - Die Erfassung dauert im Schnitt 2 bis 3 Minuten pro Beleg. Das ist geschätzt, gemessen wurde es nie.
 - Rückfragen entstehen vor allem, weil Belege fehlen oder unleserlich sind.
@@ -85,23 +106,39 @@ class LiveApi:
         return result.get("body") or ""
 
 
-def run_checks(engagement: dict, report: str) -> list[CheckResult]:
-    case = engagement["extras"].get("business_case", "")
-    first_year, effort = "42'400" in case.replace("’", "'"), "200" in case and "300" in case
+def backlog_checks(case: dict, report: str) -> list[CheckResult]:
+    backlog = Backlog.model_validate(case["backlog"])
+    stories = list(backlog.stories())
     return [
         check_language(report, "de"),
-        CheckResult("effort", effort, "business case has 200–300 h per month"),
-        CheckResult("first_year_cost", first_year, "business case has CHF 42'400"),
+        check_method_sources(report, minimum=1),
+        CheckResult("ready", not case["findings"], f"{len(stories)} stories, open: {case['findings'] or 'none'}"),
+        CheckResult("story_count", 3 <= len(stories) <= 12, f"{len(stories)} stories, 3 to 12 expected"),
+        check_must_share(backlog_markdown(backlog, "de")),
+    ]
+
+
+def change_request_checks(case: dict) -> list[CheckResult]:
+    figures = case["business_case"].replace("’", "'")
+    return [
+        # 900 x 8 minutes = 7'200 minutes = 120 hours
+        CheckResult("effort", bool(re.search(r"\b120\b", figures)), "business case has 120 h per reading"),
+        CheckResult("one_epic", len(case["backlog"]["epics"]) == 1, "an increment needs one epic"),
+    ]
+
+
+def project_checks(case: dict) -> list[CheckResult]:
+    figures = case["business_case"].replace("’", "'")
+    return [
+        CheckResult("effort", "200" in figures and "300" in figures, "business case has 200–300 h per month"),
+        CheckResult("first_year_cost", "42'400" in figures, "business case has CHF 42'400"),
         # 42'400 / 12 / 60 per hour = 59 h, i.e. 20 to 29 % of today's 200 to 300 h
         CheckResult(
             "break_even",
-            all(re.search(rf"\b{p}([.,]\d+)? ?(%|–|-|bis)", case) for p in ("(19|20)", "(29|30)")),
+            all(re.search(rf"\b{p}([.,]\d+)? ?(%|–|-|bis)", figures) for p in ("(19|20)", "(29|30)")),
             "break-even at about 20 to 30 % of today's effort",
         ),
-        CheckResult("number_style", "6.000" not in report and "40.000" not in report, "Swiss separators kept"),
-        check_method_sources(report),
-        check_raci(engagement["extras"]["stakeholders"]),
-        check_must_share(engagement["extras"]["roadmap"]),
+        CheckResult("number_style", "6.000" not in figures and "40.000" not in figures, "Swiss separators kept"),
     ]
 
 
@@ -117,39 +154,54 @@ def single_skill_checks(api: LiveApi) -> list[CheckResult]:
     return results
 
 
-def main() -> int:
-    api = LiveApi()
-    slow = []
+def run_case(api: LiveApi, new_case: dict, answers: str, slow: list[str]) -> tuple[dict, str]:
+    """From the request to the approved backlog, or as far as the Definition of Ready allows."""
 
     def step(name: str, path: str, body: dict) -> dict:
         start = time.monotonic()
         result = json.loads(api.call("POST", path, body))
         seconds = time.monotonic() - start
         if seconds > API_GATEWAY_LIMIT:
-            slow.append(name)
-        print(f"{name:<14} {seconds:5.1f} s", flush=True)
+            slow.append(f"{new_case['kind']} {name}")
+        print(f"{new_case['kind']:<15} {name:<16} {seconds:5.1f} s", flush=True)
         return result
 
-    engagement = step("create", BASE, {"input": SITUATION})
-    path = f"{BASE}/{engagement['id']}"
+    case = step("create", BASE, new_case)
+    path = f"{BASE}/{case['id']}"
     try:
-        step("answer", f"{path}/answer", {"answers": ANSWERS})
-        step("conclude", f"{path}/conclude", {})
-        for tool in ("knowledge", "roadmap", "stakeholders"):
-            engagement = step(tool, f"{path}/generate", {"tool": tool})
-        report = api.call("GET", f"{path}/report", query="format=md")
+        step("answers", f"{path}/answers", {"answers": answers})
+        case = step("approve-scope", f"{path}/approve-scope", {})
+        if not case["findings"]:
+            case = step("approve-backlog", f"{path}/approve-backlog", {})
+        report = api.call("GET", f"{path}/export", query="format=md")
     finally:
         api.call("DELETE", path)
+    return case, report
 
-    checks = run_checks(engagement, report)
-    checks += single_skill_checks(api)
-    checks.append(CheckResult("duration", not slow, f"over {API_GATEWAY_LIMIT} s: {slow or 'none'}"))
-    print()
-    for c in checks:
-        print(f"{'PASS' if c.passed else 'FAIL'} {c.name:<16} {c.detail}")
-        if not c.passed:
-            print(f"::warning title=Quality check::{c.name}: {c.detail}")
-    print(f"\n{'=' * 80}\n{report}")
+
+def main() -> int:
+    api = LiveApi()
+    slow: list[str] = []
+    project = {
+        "kind": "new_project", "title": "Belegerfassung im Treuhandbüro", "request": PROJECT_REQUEST, "context": "",
+    }
+    change_case, change_report = run_case(api, CHANGE_REQUEST, CHANGE_ANSWERS, slow)
+    project_case, project_report = run_case(api, project, PROJECT_ANSWERS, slow)
+
+    groups = {
+        "change request": backlog_checks(change_case, change_report) + change_request_checks(change_case),
+        "new project": backlog_checks(project_case, project_report) + project_checks(project_case),
+        "single skills": single_skill_checks(api),
+        "all": [CheckResult("duration", not slow, f"over {API_GATEWAY_LIMIT} s: {slow or 'none'}")],
+    }
+    for group, checks in groups.items():
+        print(f"\n{group}")
+        for c in checks:
+            print(f"{'PASS' if c.passed else 'FAIL'} {c.name:<16} {c.detail}")
+            if not c.passed:
+                print(f"::warning title=Quality check::{group}, {c.name}: {c.detail}")
+    for report in (change_report, project_report):
+        print(f"\n{'=' * 80}\n{report}")
     # A finding is a warning, not a failed run: model output varies, and GitHub mails failures.
     # Technical errors still end the run with an error.
     return 0

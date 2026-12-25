@@ -1,28 +1,66 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
-:root {
-  color-scheme: dark;
+/* Brand guideline v1.0 of bridging data, same values as the website: Data Blue leads the eye to
+   the next decision, everything else is black on white or off-white. */
+@theme {
+  --color-data: #0700fe;
+  --color-ink: #010101;
+  --color-paper: #f3f2ef;
+  --font-display: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-exo), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Explicit dark background so the app never renders white, regardless of the
-   OS/browser color-scheme. Matches platform.bridging-data.com. */
-body {
-  background-color: #020617; /* slate-950 */
-  color: #e2e8f0; /* slate-200 */
+@utility btn {
+  @apply inline-flex min-h-12 items-center justify-center gap-2.5 px-6 py-3 text-center font-display text-sm font-semibold transition-colors disabled:opacity-45;
 }
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+@layer base {
+  body {
+    @apply bg-white font-sans text-ink antialiased;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-data);
+    outline-offset: 3px;
+  }
 }
-::-webkit-scrollbar-track {
-  background: #1e293b;
-}
-::-webkit-scrollbar-thumb {
-  background: #475569;
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #64748b;
+
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-12;
+  }
+  .display {
+    @apply font-display font-extrabold leading-[1.05] tracking-[-0.025em] text-balance;
+  }
+  .heading {
+    @apply font-display text-2xl font-semibold tracking-tight;
+  }
+  .lead-line {
+    @apply block h-1 w-12 bg-data;
+  }
+  .btn-solid {
+    @apply btn bg-data text-white enabled:hover:bg-ink;
+  }
+  .btn-quiet {
+    @apply btn border border-ink/30 enabled:hover:border-ink;
+  }
+  /* On the blue decision panel */
+  .btn-white {
+    @apply btn w-full bg-white text-data enabled:hover:bg-paper focus-visible:outline-white;
+  }
+  .btn-line {
+    @apply btn w-full border border-white/50 text-white enabled:hover:border-white focus-visible:outline-white;
+  }
+  .field {
+    @apply w-full border border-ink/50 bg-white px-4 py-3 text-base leading-relaxed placeholder:text-ink/55;
+  }
+  .label {
+    @apply mb-2 block font-semibold;
+  }
+  .hint {
+    @apply mt-2 text-sm leading-relaxed text-ink/70;
+  }
 }

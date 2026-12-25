@@ -37,7 +37,7 @@
 ## Processing Activity 2 — Structuring Skills
 | Field | Detail |
 |---|---|
-| Purpose | Turn free-text business context into framework-aligned drafts (17 named skills) |
+| Purpose | Turn free-text business context into framework-aligned drafts (20 named skills) |
 | Legal basis | Legitimate interest (demo) |
 | Data categories | User-entered business situation text (may contain personal data **if the user includes it**) |
 | Data subjects | Whoever the user chooses to describe (admin-controlled; test data only today) |
@@ -55,6 +55,17 @@
 | Storage | `consulting_engagements` table (JSONB `turns`/`extras`). **Currently in the shared `db-v2` — not isolated (gap G1); `CONSULTING_ENGAGEMENT_DB_URL` is not set in production (checked 2026-09-26).** Encrypted at rest, VPC-private |
 | Retention | Kept until deleted via the lifecycle **delete** (GDPR Art. 17 erasure); no automated retention rule |
 | Recipients / processors | OpenAI (round content sent for inference) |
+
+## Processing Activity 3b — Cases (change request or new project to backlog)
+| Field | Detail |
+|---|---|
+| Purpose | Request, answers, analysis, backlog and the record of created tickets |
+| Legal basis | Legitimate interest (demo, invented cases only) |
+| Data categories | User-entered free text; no access keys (GitHub/Jira tokens are used for the request and not stored) |
+| Data subjects | None intended; whoever the user describes |
+| Storage | `consulting_cases` table, same database as the engagements (**shared, gap G1**) |
+| Retention | Kept until deleted in the UI; tickets already created stay in the target system |
+| Recipients / processors | OpenAI (inference); GitHub or Atlassian only when the user starts a handover |
 
 ## Processing Activity 4 — Organizational Memory (skills & projects)
 | Field | Detail |
@@ -84,7 +95,7 @@
 
 | Processor | Purpose | Location | Notes |
 |---|---|---|---|
-| OpenAI | Embeddings (`text-embedding-3-small`) + LLM inference (`gpt-4o-mini`) | US | Receives query/prompt/chunk content at request time; API usage not used for training per OpenAI API terms |
+| OpenAI | Embeddings (`text-embedding-3-small`) + LLM inference (`gpt-6-luna`) | US | Receives query/prompt/chunk content at request time; API usage not used for training per OpenAI API terms |
 | Amazon Web Services | Hosting (Lambda, API Gateway, RDS, S3, CloudFront, Cognito, Route 53, ECR, CloudWatch) | eu-central-1 (Frankfurt); CloudFront edge locations and Route 53 are global, the CloudFront certificate is in us-east-1 | Application data at rest stays in eu-central-1; encrypted |
 
 ---

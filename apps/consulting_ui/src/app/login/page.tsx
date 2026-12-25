@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Lock } from "lucide-react";
+import { useState } from "react";
 
+import Logo from "@/components/Logo";
+import { ErrorNote, Spinner } from "@/components/Feedback";
 import { login } from "@/lib/auth";
 
 export default function LoginPage() {
@@ -15,61 +16,36 @@ export default function LoginPage() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!email.trim() || !password || loading) return;
     setLoading(true);
     setError(null);
     try {
       await login(email.trim(), password);
-      router.replace("/dashboard");
+      router.replace("/");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      setError(err instanceof Error ? err.message : "Anmeldung fehlgeschlagen");
       setLoading(false);
     }
   }
 
   return (
-    <div className="flex flex-1 items-center justify-center bg-slate-950 px-6">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600/20 text-blue-400">
-            <Lock size={20} />
-          </div>
-          <h1 className="text-lg font-semibold text-slate-100">AI Consulting Accelerator</h1>
-          <p className="mt-1 text-sm text-slate-500">Sign in to continue</p>
+    <div className="mx-auto flex min-h-screen w-full max-w-sm flex-col justify-center px-5 py-12">
+      <Logo className="text-[1.3rem]" />
+      <h1 className="display mt-12 text-4xl">Consulting Accelerator</h1>
+      <span className="lead-line mt-6" aria-hidden="true" />
+      <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-5">
+        <div>
+          <label htmlFor="email" className="label">E-Mail</label>
+          <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" className="field" />
         </div>
-
-        <form onSubmit={onSubmit} className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900 p-6">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs text-slate-400">Email</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="username"
-              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-blue-600"
-            />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs text-slate-400">Password</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-blue-600"
-            />
-          </label>
-          <button
-            type="submit"
-            disabled={loading || !email.trim() || !password}
-            className="mt-2 flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:bg-slate-800 disabled:text-slate-600"
-          >
-            {loading && <Loader2 size={14} className="animate-spin" />}
-            {loading ? "Signing in…" : "Sign in"}
-          </button>
-          {error && <p className="text-sm text-red-400">{error}</p>}
-        </form>
-      </div>
+        <div>
+          <label htmlFor="password" className="label">Passwort</label>
+          <input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" className="field" />
+        </div>
+        <button type="submit" disabled={loading} className="btn-solid">
+          {loading && <Spinner />} Anmelden
+        </button>
+        <ErrorNote message={error} />
+      </form>
     </div>
   );
 }
