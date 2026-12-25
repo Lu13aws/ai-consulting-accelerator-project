@@ -164,6 +164,9 @@ the current platform code does not start without it.
 **Deploy:** GitHub > Actions > *Deploy API* or *Deploy UI* > Run workflow. *Deploy API* asks one framework
 question after the update and puts the previous image back if that fails.
 
+**Check the answers:** *Quality check* runs one invented engagement through the live API, prints rule-based
+checks and the full report, and deletes the engagement again. Use it after prompt or model changes.
+
 **Still laptop only:** env vars, timeout and memory (`scripts/deploy.py`), and the ingest actions of step 3.
 Images from GitHub contain no framework PDFs and no toolkit skills; the content already in the database is
 not affected.

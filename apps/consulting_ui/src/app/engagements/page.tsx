@@ -362,6 +362,10 @@ function DetailView({ id }: { id: string }) {
       {/* Discovery rounds */}
       {eng.turns.map((t, i) => (
         <div key={i} className="flex flex-col gap-4 border-l-2 border-slate-800 pl-4">
+          <Section
+            title={`Round ${i + 1} — Questions`}
+            body={i === 0 ? eng.open_questions : eng.turns[i - 1].open_questions}
+          />
           <Section title={`Round ${i + 1} — Your answers`} body={t.answers ?? null} />
           <Section title={`Round ${i + 1} — Updated findings`} body={t.findings ?? null} />
         </div>
@@ -417,8 +421,10 @@ function DetailView({ id }: { id: string }) {
 
       {concluded && (
         <>
+          <Section title="Business Case (indicative)" body={eng.extras.business_case ?? null} />
           <Section title="Requirements" body={eng.requirements} />
           <Section title="Consultant's Assessment" body={eng.assessment} />
+          <Section title="Open Questions (not answered yet)" body={currentQuestions} />
 
           <div className="flex flex-col gap-3">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">

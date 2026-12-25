@@ -19,6 +19,7 @@ EXPECTED_SKILLS = {
     "consulting.generate-hypotheses",
     "consulting.interview-guide",
     "consulting.refine-analysis",
+    "consulting.quantify-business-case",
     "consulting.consultant-assessment",
     "consulting.match-patterns",
     "consulting.relevant-knowledge",

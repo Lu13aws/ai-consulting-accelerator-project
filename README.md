@@ -4,7 +4,7 @@
 
 > **Personal portfolio project.** Built and operated by one person on a personal AWS account as a hands-on reference for AI-assisted business analysis and requirements engineering. The compliance documents in [`/compliance`](compliance/) and [`research/compliance_mapping.md`](research/compliance_mapping.md) (NIST AI RMF, GDPR/DSG and AWS Well-Architected mappings, including coverage percentages) are **self-assessments**, not audits or certifications. Resource identifiers such as `<AWS_ACCOUNT_ID>` or `<API_ID>` are placeholders; replace them with your own values (see `.env.example` and [DEPLOY.md](DEPLOY.md)).
 >
-> **In 60 seconds:** a retrieval-augmented knowledge base of business-analysis, requirements-engineering and project-management standards (pgvector), 17 named skills that turn free-text situations into framework-grounded drafts with citations, and a multi-round engagement flow (Discovery → Analysis → Delivery). It runs as a **private single-admin deployment** (Cognito, no public sign-up), not as a public demo. It depends on the sibling repository [ai-platform-project-v1](https://github.com/Lu13aws/ai-platform-project-v1) (path dependency `../ai-platform-project-v1`), so both repositories must be cloned next to each other.
+> **In 60 seconds:** a retrieval-augmented knowledge base of business-analysis, requirements-engineering and project-management standards (pgvector), 18 named skills that turn free-text situations into framework-grounded drafts with citations, and a multi-round engagement flow (Discovery → Analysis → Delivery). It runs as a **private single-admin deployment** (Cognito, no public sign-up), not as a public demo. It depends on the sibling repository [ai-platform-project-v1](https://github.com/Lu13aws/ai-platform-project-v1) (path dependency `../ai-platform-project-v1`), so both repositories must be cloned next to each other.
 
 AI-assisted consulting workflow built on a retrieval-augmented knowledge base of
 industry frameworks. The system ingests BA/RE/PM standards (IREB, BABOK, BPMN, PMBOK,
@@ -161,7 +161,7 @@ Engagement "knowledge" step (consulting.relevant-knowledge):
 The product is organised as a **Discovery → Analysis → Delivery** workflow. Each
 capability is a named, versioned **skill** (single-shot, grounded, cited, language-faithful).
 
-**17 skills** across three layers, invoked by name (not similarity):
+**18 skills** across three layers, invoked by name (not similarity):
 
 | Layer | Tool | Endpoint |
 |---|---|---|
@@ -172,6 +172,7 @@ capability is a named, versioned **skill** (single-shot, grounded, cited, langua
 | Discovery | **AI Readiness** (org readiness across data · tech · talent · process · governance) | `POST /run` (`consulting.assess-ai-readiness`) |
 | Analysis | Requirements (classification + INVEST stories + quality flags) | `POST /api/v1/consulting/structure/requirements` |
 | Analysis | Refine analysis (delta) · Consultant assessment (preliminary) | via engagements / `run` |
+| Analysis | **Business case** (effort, cost, budget fit, break-even — from the customer's own figures, indicative) | via engagements `conclude` / `run` |
 | Analysis | **Match patterns** (resembling project archetypes, to validate) · **Relevant knowledge** (cross-source references) | via engagements `generate` |
 | Analysis | **Compliance maturity** (NIST AI RMF / GDPR-DSG / AWS WA Security + prioritized gap analysis) | `POST /api/v1/consulting/run` (`compliance.assess-maturity`) |
 | Analysis | **AI Governance** (EU AI Act risk class + NIST AI RMF gaps — organisational, not technical) | `POST /run` (`consulting.assess-ai-governance`) |
