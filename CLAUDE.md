@@ -13,6 +13,26 @@ Every output is a draft for human review, grounded in cited frameworks.
 
 ---
 
+## The Flow (since 2026-12-25)
+
+The product is a showcase for (potential) employers, and secondly a tool for own projects. It is not a
+service for customers. The UI shows **one flow with two entries**, change request and new project:
+
+1 Request → 2 Clarification → **approval 1 (scope)** → 3 Backlog → **approval 2 (backlog)** → 4 Handover
+(GitHub, Jira or file). Beside it only `/methodenfrage` (framework Q&A) and `/vorgehen` (how it works).
+
+- Routes `/api/v1/consulting/cases*`, service `case_service.py`, table `consulting_cases` (engagement DB).
+- The model only drafts. Status, Definition of Ready, comparison and tickets are plain code
+  (`backlog.py`, `handover.py`). Nothing is created outside before approval 2.
+- Tokens for GitHub and Jira come with each request. Never store or log them, never put them in
+  `ai-platform/app-secrets` (shared with other Lambdas).
+- UI in German, design of bridging-data.com (Data Blue `#0700FE`, Montserrat, Exo 2, square edges).
+- Do not add tools to the UI. A new capability has to serve a step of the flow.
+- **Measure:** time from request to approved backlog and share of drafted stories kept unchanged. Baseline:
+  the same three invented change requests by hand and with the tool. Not measured yet.
+
+The single tools and the engagements described below still exist in the API, but not in the UI.
+
 ## What This Product Is
 
 An AI-assisted consulting **workflow** (Discovery → Analysis → Delivery) that:
@@ -247,7 +267,7 @@ dependencies = [
 | Package manager | uv |
 | Vector storage | PostgreSQL + pgvector (shared `ai-platform-db-v2`, `app_name="consulting"`) |
 | Embeddings | OpenAI text-embedding-3-small |
-| LLM | OpenAI gpt-4o-mini / Anthropic Claude (configurable) |
+| LLM | OpenAI gpt-6-luna / Anthropic Claude (configurable) |
 | Frontend | Next.js (own UI, own branding) |
 | Infrastructure | AWS Lambda + API Gateway |
 | Auth | Amazon Cognito (own user pool for consulting demo) |
@@ -332,6 +352,7 @@ a taxonomy for the UI/workflow, not separate systems.
 |---|---|---|---|
 | `consulting.structure-business-problem` | v1.4 | discovery | Complementary sections (situation, current→target gap, pain points, goals & metrics, **preliminary** root cause, stakeholders, impact, scope) |
 | `consulting.analyze-stakeholders` | v1.4 | discovery | Role categories, RACI skeleton, influence/interest, engagement levels, communication plan |
+| `consulting.change-impact` | v1.0 | discovery | Impact analysis of a change request: what changes, affected areas (given/assumption), risks, proposed scope, size S/M/L — indicative |
 | `consulting.identify-risks` | v1.0 | discovery | Risk · Impact · Probability · Recommendation |
 | `consulting.detect-assumptions` | v1.0 | discovery | Implicit assumptions to validate |
 | `consulting.open-questions` | v1.1 | discovery | Context-aware clarification questions (reference what the user said) |
@@ -339,13 +360,14 @@ a taxonomy for the UI/workflow, not separate systems.
 | `consulting.interview-guide` | v1.0 | discovery | Stakeholder discovery interview guide |
 | `consulting.assess-ai-readiness` | v1.0 | discovery | Assess an organisation's AI readiness across five dimensions (data, technology, talent, process, governance) → top blockers, first steps, overall readiness signal — before any project is scoped |
 | `consulting.structure-requirements` | v1.5 | analysis | Goal vs requirement vs user-story split; INVEST stories; suggested capabilities (to validate); quality flags |
-| `consulting.refine-analysis` | v1.0 | analysis | Delta-aware refinement (Updated Findings) from answers — used by engagement round 2 |
+| `consulting.refine-analysis` | v1.1 | analysis | Delta-aware refinement (Updated Findings, scope) from answers — used by the flow and by engagements |
 | `consulting.quantify-business-case` | v1.1 | analysis | Effort, cost, budget fit and break-even from the customer's own figures, every calculation shown; runs first at conclude, later steps quote it — indicative |
 | `consulting.consultant-assessment` | v1.1 | analysis | AI-assisted assessment + prioritisation (risks/impact/quick wins) + decision criteria — preliminary, to validate |
 | `consulting.match-patterns` | v1.0 | analysis | Matches the engagement against a curated project-archetype catalog (`data/patterns/`); surfaces 0–2 resembling patterns with confidence as commonly-observed items **to validate** — never a label, never a solution |
 | `consulting.relevant-knowledge` | v1.1 | analysis | Formats already-retrieved internal knowledge (prior skills, `app_name="skills"`) as **cited references that may be relevant** — connects existing knowledge, never invents it; references, not recommendations |
 | `compliance.assess-maturity` | v1.0 | analysis | Assess AI project compliance maturity (NIST AI RMF / GDPR-DSG / AWS WA Security) → prioritised gap analysis + recommended artifacts. First skill in the `compliance.` namespace; an assist for a qualified advisor, not a legal determination |
 | `consulting.assess-ai-governance` | v1.0 | analysis | Governance readiness for a planned AI system: EU AI Act risk class + NIST AI RMF (GOVERN/MAP/MEASURE/MANAGE) gaps + artifacts. Organisational structures/accountability — a gap analysis, not certification (technical controls → `compliance.assess-maturity`) |
+| `consulting.structure-backlog` | v1.0 | delivery | Approved scope → epics, features, stories as JSON, validated by `backlog.py` |
 | `consulting.structure-roadmap` | v1.2 | delivery | Now/Next/Later roadmap + agile backlog (Epic → Feature → User Story) |
 | `consulting.articulate-value` | v1.0 | delivery | Translate a technical initiative into an executive value narrative: transformation story, KPI mapping, stakeholder benefits, headline value statement — never invents figures |
 
@@ -408,7 +430,7 @@ Consulting-specific additions:
 - Human review is required before any structured artifact is used in a real project
 - **Confidentiality:** persisted client engagement data (Phase 2 interview mode) must use
   an isolated DB — never the shared public `ai-platform-db-v2`
-- **Quality eval harness:** `scripts/eval.py` runs golden cases (DE/EN, 16 across the
+- **Quality eval harness:** `scripts/eval.py` runs golden cases (DE/EN, 26 across the
   skills) through the real skills and applies rule-based checks
   (`apps/consulting_api/services/eval_checks.py`): non-empty, language lock, draft
   disclaimer, structure (headings/table/list), required sections (EN only — DE headings

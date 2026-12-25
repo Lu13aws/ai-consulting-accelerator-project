@@ -19,17 +19,17 @@
 - **Configurable:** `OPENAI_EMBEDDING_MODEL` / `OPENAI_EMBEDDING_DIMENSIONS` (`aiplatform.settings`).
 
 ### LLM — Framework Q&A (RAG)
-- **Model:** OpenAI `gpt-4o-mini` (default)
+- **Model:** OpenAI `gpt-6-luna` (default)
 - **Purpose:** Answer questions grounded **only** in retrieved, cited framework chunks (IREB, BABOK,
   BPMN, PMBOK/HBR, Scrum, EU AI Act, GDPR, NIST, AWS WA).
 - **Behaviour:** Answers cite sources (`[1]`, `[2]` → `source_uri`); the prompt forbids unsupported
   claims and instructs the model to say when the frameworks don't cover a question.
 
 ### LLM — Structuring Skills & Engagements
-- **Model:** OpenAI `gpt-4o-mini` (default)
-- **Purpose:** Run the 17 named, versioned skills (`services/skills.py`) — business-problem,
+- **Model:** OpenAI `gpt-6-luna` (default)
+- **Purpose:** Run the 20 named, versioned skills (`services/skills.py`) — business-problem,
   stakeholders, risks, requirements (INVEST), roadmap, consultant assessment, compliance maturity,
-  etc. — and the multi-round engagement flow (discovery → analysis → conclude).
+  etc. — and the flow from request to approved backlog (two human approvals before any ticket is created).
 - **Behaviour:** Structured input → structured Markdown draft; output language locked to input;
   every output ends with a review disclaimer.
 

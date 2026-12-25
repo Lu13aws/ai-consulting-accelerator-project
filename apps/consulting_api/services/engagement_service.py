@@ -67,14 +67,14 @@ _DISCLAIMER_LINE = re.compile(
 )
 
 
-def _without_disclaimer(text: str) -> str:
+def without_disclaimer(text: str) -> str:
     return _DISCLAIMER_LINE.sub("", text.replace(DRAFT_DISCLAIMER, ""))
 
 
 def as_context(artifact: str | None) -> str:
     """An artifact as input for the next step. Its [n] labels and source list are dropped, because
     the next step numbers its own sources; the disclaimer is dropped as noise."""
-    text = _without_disclaimer(_SOURCES_BLOCK.sub("\n", artifact or ""))
+    text = without_disclaimer(_SOURCES_BLOCK.sub("\n", artifact or ""))
     return _CITATION_GROUP.sub("", text).strip()
 
 
@@ -129,7 +129,7 @@ _REPORT_TEXT = {
 _HEADING = re.compile(r"^(#{1,6})(?=\s)", re.MULTILINE)
 
 
-def _nested(body: str, title: str) -> str:
+def nested(body: str, title: str) -> str:
     """Put an artifact's own headings below its section heading; drop one that repeats it."""
     first, _, rest = body.partition("\n")
     if first.lstrip("# ").strip().lower() == title.lower():
@@ -152,9 +152,9 @@ def build_report(engagement: Engagement) -> str:
 
     def section(title: str, body: str | None) -> None:
         # The draft notice stands once at the top instead of under every section.
-        body = _without_disclaimer(body or "").strip()
+        body = without_disclaimer(body or "").strip()
         if body:
-            parts.append(f"## {title}\n\n{_nested(body, title)}")
+            parts.append(f"## {title}\n\n{nested(body, title)}")
 
     section(text["situation"], engagement.initial_input)
     section(text["analysis"], engagement.initial_analysis)
@@ -185,31 +185,35 @@ def build_report(engagement: Engagement) -> str:
     return "\n\n".join(parts) + "\n"
 
 
+async def run_skill(
+    consulting: ConsultingService, skill: str, inputs: dict[str, str], top_k: int = 6
+) -> str:
+    """Run one skill and list the documents it cites below its text."""
+    resp = await consulting.structure_artifact(
+        StructureRequest(skill=skill, inputs=inputs, top_k=top_k)
+    )
+    # Steps without retrieval (top_k=0) cite the items passed in, not framework sources.
+    if top_k == 0:
+        return resp.artifact
+    return with_sources(resp.artifact, resp.sources, detect_language("\n".join(inputs.values())))
+
+
+async def run_skill_isolated(skill: str, inputs: dict[str, str], *, top_k: int = 6) -> str:
+    """run_skill on its own DB session: one session cannot serve parallel steps."""
+    async with get_async_session() as session:
+        return await run_skill(ConsultingService(session), skill, inputs, top_k)
+
+
 class EngagementService:
     def __init__(self, engagement_session: AsyncSession, rag_session: AsyncSession) -> None:
         self._eng = engagement_session
         self._consulting = ConsultingService(rag_session)
 
     async def _run(self, skill: str, inputs: dict[str, str], *, top_k: int = 6) -> str:
-        return await self._run_with(self._consulting, skill, inputs, top_k)
-
-    @staticmethod
-    async def _run_with(
-        consulting: ConsultingService, skill: str, inputs: dict[str, str], top_k: int
-    ) -> str:
-        resp = await consulting.structure_artifact(
-            StructureRequest(skill=skill, inputs=inputs, top_k=top_k)
-        )
-        # Pattern/knowledge steps cite the items passed in, not framework sources.
-        if top_k == 0:
-            return resp.artifact
-        lang = detect_language("\n".join(inputs.values()))
-        return with_sources(resp.artifact, resp.sources, lang)
+        return await run_skill(self._consulting, skill, inputs, top_k)
 
     async def _run_isolated(self, skill: str, inputs: dict[str, str], *, top_k: int = 6) -> str:
-        """_run on its own DB session: one session cannot serve parallel steps."""
-        async with get_async_session() as session:
-            return await self._run_with(ConsultingService(session), skill, inputs, top_k)
+        return await run_skill_isolated(skill, inputs, top_k=top_k)
 
     async def create(self, initial_input: str) -> Engagement:
         """Round 1: kick off discovery (analysis + hypotheses + open questions)."""

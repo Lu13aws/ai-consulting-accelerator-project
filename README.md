@@ -4,19 +4,41 @@
 
 > **Personal portfolio project.** Built and operated by one person on a personal AWS account as a hands-on reference for AI-assisted business analysis and requirements engineering. The compliance documents in [`/compliance`](compliance/) and [`research/compliance_mapping.md`](research/compliance_mapping.md) (NIST AI RMF, GDPR/DSG and AWS Well-Architected mappings, including coverage percentages) are **self-assessments**, not audits or certifications. Resource identifiers such as `<AWS_ACCOUNT_ID>` or `<API_ID>` are placeholders; replace them with your own values (see `.env.example` and [DEPLOY.md](DEPLOY.md)).
 >
-> **In 60 seconds:** a retrieval-augmented knowledge base of business-analysis, requirements-engineering and project-management standards (pgvector), 18 named skills that turn free-text situations into framework-grounded drafts with citations, and a multi-round engagement flow (Discovery → Analysis → Delivery). It runs as a **private single-admin deployment** (Cognito, no public sign-up), not as a public demo. It depends on the sibling repository [ai-platform-project-v1](https://github.com/Lu13aws/ai-platform-project-v1) (path dependency `../ai-platform-project-v1`), so both repositories must be cloned next to each other.
+> **In 60 seconds:** a change request or a new project goes in, a reviewed backlog comes out. The AI clarifies what is affected and what is missing and drafts epics, features and user stories. A person approves the scope and then the backlog. Only after that are tickets created in GitHub or Jira. It runs as a **private single-admin deployment** (Cognito, no public sign-up), not as a public demo. It depends on the sibling repository [ai-platform-project-v1](https://github.com/Lu13aws/ai-platform-project-v1) (path dependency `../ai-platform-project-v1`), so both repositories must be cloned next to each other.
 
-AI-assisted consulting workflow built on a retrieval-augmented knowledge base of
-industry frameworks. The system ingests BA/RE/PM standards (IREB, BABOK, BPMN, PMBOK,
-Scrum, roadmapping) into a pgvector store, answers framework questions with citations,
-and turns unstructured customer input into structured, framework-grounded consulting
-drafts across a Discovery → Analysis → Delivery workflow. It also recognises resembling
-project archetypes and connects an engagement to prior internal knowledge (skills, radar
-reports) as cited references to validate — an Organizational Memory, not an autonomous advisor.
+## One Flow, Two Approvals
 
-> Every output is an **AI-generated draft for human review**, grounded in cited
-> frameworks. See [CLAUDE.md](CLAUDE.md) for scope, principles and roadmap, and
+| Step | Who | What happens |
+|---|---|---|
+| 1. Request | Person | Describes the change or the new project in free text |
+| 2. Clarification | AI drafts | Impact analysis (change request) or problem definition (new project), open questions, and a business case from the figures given. Answers are worked in, as often as needed |
+| **Approval 1** | **Person** | **Confirms what is in scope and what is not** |
+| 3. Backlog | AI drafts, code checks | Epics, features and stories with acceptance criteria, priority, dependencies and the origin of each story. Fixed rules check the Definition of Ready |
+| **Approval 2** | **Person** | **Edits, removes and approves. With open findings the server refuses** |
+| 4. Handover | Code | GitHub issues linked as sub-issues, Jira epics and stories, or a file (CSV, Word, PDF, Markdown) |
+
+What makes it more than a prompt:
+
+- **The model never acts.** It returns drafts. Status changes, checks and tickets are plain, tested code.
+- **The handover can be repeated.** It records each created ticket, continues after an error or timeout and creates no ticket twice.
+- **Access keys are not stored.** The GitHub or Jira token comes with the request and is neither saved nor logged on the server.
+- **It measures itself.** After the approval the app shows the time from request to approval and how many drafted stories were kept unchanged.
+
+Beside the flow there is one more page: questions about methods, answered from the indexed handbooks
+(IREB, BABOK, BPMN, Scrum and others) with citations.
+
+> Every output is an **AI-generated draft for human review**. Use invented cases only: cases are stored in
+> the shared database (gap G1). See [CLAUDE.md](CLAUDE.md) for scope, principles and roadmap, and
 > [DEPLOY.md](DEPLOY.md) for the deployment runbook.
+
+### Setting up the ticket systems
+
+**GitHub:** create a fine-grained personal access token for one repository with *Issues: Read and write*.
+Every ticket gets the label `accelerator`. To collect them on a board, add an auto-add workflow with the
+filter `is:issue label:accelerator` to a GitHub Project.
+
+**Jira Cloud:** create an API token for the account. The project needs the issue types Epic and Story. A
+feature becomes a label, because Jira has no level between epic and story by default.
 
 ---
 
@@ -31,9 +53,13 @@ ai-consulting-accelerator-project/
 │   │   ├── api/
 │   │   │   ├── routes.py           # generic /api/v1 routes (query, structure, skills, sources)
 │   │   │   ├── consulting_routes.py# UI-facing /api/v1/consulting/* alias routes
+│   │   │   ├── case_routes.py      # /api/v1/consulting/cases* (the flow: create/answers/approve/handover/export)
 │   │   │   ├── engagement_routes.py# /api/v1/consulting/engagements* (create/answer/conclude/generate/report/lifecycle)
 │   │   │   └── schemas.py          # Pydantic request/response models
 │   │   ├── services/
+│   │   │   ├── case_service.py     # the flow and its two approvals
+│   │   │   ├── backlog.py          # backlog model, Definition of Ready, tickets, exports (no LLM)
+│   │   │   ├── handover.py         # GitHub and Jira clients, resumable
 │   │   │   ├── consulting_service.py  # query(), structure_artifact(), retrieve_knowledge(), derive_search_keywords()
 │   │   │   ├── skills.py           # named/versioned structuring skill registry (by layer)
 │   │   │   ├── patterns.py         # curated project-archetype catalog loader (Pattern Library)
@@ -42,9 +68,10 @@ ai-consulting-accelerator-project/
 │   │   │   └── eval_checks.py      # pure rule-based quality checks + judge-reply parsing
 │   │   └── storage/
 │   │       ├── engagement_db.py    # dedicated engine (CONSULTING_ENGAGEMENT_DB_URL — isolated DB)
+│   │       ├── case_models.py      # Case ORM (rounds, draft, approved backlog, handover)
 │   │       └── engagement_models.py# Engagement ORM (turns/extras JSONB, archived, assessment)
-│   └── consulting_ui/              # Next.js demo UI (sidebar app, dark theme, static export)
-│       └── src/{app,components,lib}   # incl. app/engagements (guided Discovery→Analysis→Delivery)
+│   └── consulting_ui/              # Next.js UI in German, brand of bridging-data.com, static export
+│       └── src/{app,components,lib}   # pages: / (request), /vorhaben (flow), /methodenfrage, /vorgehen
 ├── scripts/
 │   ├── ingest_frameworks.py        # bulk .pdf/.html ingestion (dedup, language/category metadata)
 │   ├── ingest_skills.py            # toolkit SKILL.md → store under app_name="skills" (Organizational Memory)
@@ -73,7 +100,7 @@ ai-consulting-accelerator-project/
 | Backend API | FastAPI + Mangum (Python 3.12, `uv`) |
 | Vector store | PostgreSQL + pgvector — local Docker for dev; shared `ai-platform-db-v2` (VPC-private) in prod |
 | Embeddings | OpenAI `text-embedding-3-small` (1536-dim) |
-| LLM | OpenAI `gpt-4o-mini` (provider swappable via `aiplatform`) |
+| LLM | OpenAI `gpt-6-luna` (provider swappable via `aiplatform`) |
 | Frontend | Next.js (App Router, TypeScript, Tailwind v4, lucide-react), static export |
 | Reused platform code | `aiplatform`: loaders, chunker, embedder, vector store, LLM providers, ORM models, settings |
 | Deployment (live, private single-admin) | Lambda container + API Gateway HTTP API (VPC, Cognito JWT) at consulting.bridging-data.com; S3 + CloudFront UI |
@@ -101,29 +128,44 @@ data/*.pdf  (and *.html)
 **Framework Q&A (RAG):**
 
 ```
-User question  (UI /chat)
+User question  (UI /methodenfrage)
 → POST /api/v1/consulting/query
 → embed question (OpenAI)
 → pgvector cosine search               (scoped to app_name="consulting")
 → grounded prompt + retrieved chunks
-→ LLM (gpt-4o-mini)
+→ LLM (gpt-6-luna)
 → cited answer + source panel
 ```
 
 **Structuring & Discovery skills:**
 
 ```
-User input  (UI /discovery, /analysis, /delivery — tabbed tool pages per layer)
+User input  (API; the flow calls the skills it needs)
 → POST /api/v1/consulting/{structure/*, run, stakeholders}
 → named skill (skills registry) + server-side language detect (DE/EN lock)
 → retrieve framework passages          (the skill's method question in the input language)
 → LLM → structured Markdown artifact + sources + draft disclaimer
 ```
 
-**Engagements (Phase 2 — stateful, multi-round discovery):**
+**The flow (`/vorhaben`):**
 
 ```
-Initial situation  (UI /engagements)
+POST /cases                        change-impact or structure-business-problem, plus open-questions
+→ POST /cases/{id}/answers         refine-analysis + open-questions + quantify-business-case (repeatable)
+→ POST /cases/{id}/approve-scope   approval 1, then structure-backlog (JSON, validated)
+→ PUT  /cases/{id}/backlog         edits by the person, checked against the Definition of Ready
+→ POST /cases/{id}/approve-backlog approval 2, refused while findings are open
+→ POST /cases/{id}/handover        GitHub or Jira, up to 18 s per call, continues where it stopped
+→ GET  /cases/{id}/export          csv | md | docx | pdf
+```
+
+API Gateway ends a request after 30 seconds while the Lambda finishes and saves the step. The UI then
+looks for the saved result instead of reporting an error.
+
+**Engagements (earlier flow, API only since 2026-12-25):**
+
+```
+Initial situation
 → POST /engagements                    create: analysis + hypotheses + open questions
 → POST /engagements/{id}/answer        repeatable round: Updated Findings (delta) + next, deeper questions
                                        (append-only JSONB `turns`; status=in_discovery)
@@ -158,14 +200,14 @@ Engagement "knowledge" step (consulting.relevant-knowledge):
 
 ## Capabilities
 
-The product is organised as a **Discovery → Analysis → Delivery** workflow. Each
-capability is a named, versioned **skill** (single-shot, grounded, cited, language-faithful).
+The UI shows one flow. Behind it, and through the API, each capability is a named, versioned **skill** (single-shot, grounded, cited, language-faithful).
 
-**18 skills** across three layers, invoked by name (not similarity):
+**20 skills** across three layers, invoked by name (not similarity):
 
 | Layer | Tool | Endpoint |
 |---|---|---|
 | — | Framework Q&A (RAG) | `POST /api/v1/consulting/query` |
+| Discovery | **Change impact** (affected areas, risks, proposed scope) | via cases / `run` |
 | Discovery | Business Problem structurer | `POST /api/v1/consulting/structure/problem` |
 | Discovery | Stakeholder analysis (RACI, influence/interest, comms) | `POST /api/v1/consulting/stakeholders` |
 | Discovery | Risks · Assumptions · Open Questions · Hypotheses · Interview Guide | `POST /api/v1/consulting/run` (`{skill, inputs}`) |
@@ -176,6 +218,7 @@ capability is a named, versioned **skill** (single-shot, grounded, cited, langua
 | Analysis | **Match patterns** (resembling project archetypes, to validate) · **Relevant knowledge** (cross-source references) | via engagements `generate` |
 | Analysis | **Compliance maturity** (NIST AI RMF / GDPR-DSG / AWS WA Security + prioritized gap analysis) | `POST /api/v1/consulting/run` (`compliance.assess-maturity`) |
 | Analysis | **AI Governance** (EU AI Act risk class + NIST AI RMF gaps — organisational, not technical) | `POST /run` (`consulting.assess-ai-governance`) |
+| Delivery | **Structure backlog** (epics, features, stories as validated JSON) | via cases |
 | Delivery | Roadmap + agile backlog | `POST /api/v1/consulting/structure/roadmap` |
 | Delivery | **Value Articulation** (technical initiative → executive value narrative) | `POST /run` (`consulting.articulate-value`) |
 | — | List skills (with layer) | `GET /api/v1/consulting/skills` |
@@ -187,9 +230,8 @@ lifecycle (rename/archive/delete). See the Engagements + Organizational-Memory d
 blocks above; endpoints under `POST/GET/PATCH/DELETE /api/v1/consulting/engagements*`
 (`generate` `tool` = roadmap | stakeholders | patterns | knowledge).
 
-UI routes mirror the layers: `/dashboard` (tools grouped by layer), `/chat` (Framework Q&A),
-`/discovery` · `/analysis` · `/delivery` (tabbed tool pages — a shared `ToolTabs` component), and
-`/engagements`. Deep-link a specific tool with `?tab=<id>` (e.g. `/discovery?tab=stakeholders`).
+Since 2026-12-25 the UI no longer offers the single tools and the engagements. Their API routes and
+stored data are unchanged.
 
 **Compliance.** The platform both *offers* a compliance-maturity skill and *documents its own*
 posture: `research/compliance_mapping.md` (evidence-based NIST AI RMF / GDPR-DSG / AWS WA Security
@@ -278,7 +320,7 @@ Full bulk ingest of the framework set costs roughly **$2–5** in embeddings (on
 
 ## Quality Eval Harness
 
-`scripts/eval.py` runs golden cases (DE + EN, **24** across the skills — incl. the newer
+`scripts/eval.py` runs golden cases (DE + EN, **26** across the skills — incl. the newer
 AI-readiness / value-articulation / AI-governance skills, each with an EN + DE case) through
 the **real** skills and scores each output. It calls the LLM, so run it on demand (e.g. after a
 prompt/version change), not in CI. Filter with `--only <ids>`; list with `--dry-run`.
@@ -611,6 +653,20 @@ compliance posture documented; 72 tests green.
 
 **Result**
 17 skills; 3 new tools live in the UI; eval harness 24 cases (6/6 new pass live); 78 tests green.
+
+---
+
+### 20261225
+
+**One flow instead of 17 tools**
+- **Why:** the app had grown to 17 tools without one clear result, and the engagement report still had to
+  be typed into a ticket system by hand.
+- **What:** one flow for change requests and new projects with two approvals and a direct handover to
+  GitHub or Jira. New skills `change-impact` and `structure-backlog`, `refine-analysis` v1.1 with a scope
+  section, UI rebuilt in German in the brand of bridging-data.com.
+- **Trade-off:** the old tools stay in the API until the new flow has proven itself, then they can go.
+- **Not yet tested:** handover against a real GitHub repository and a real Jira site (tests use a fake
+  server), and the new prompts with the live model (`Quality check` workflow after the deploy).
 
 ---
 

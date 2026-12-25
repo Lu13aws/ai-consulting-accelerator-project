@@ -37,158 +37,164 @@ export interface QueryResponse {
   output_tokens: number;
 }
 
-export interface StructureResponse {
-  skill: string;
-  version: string;
-  artifact: string;
-  sources: SourceReference[];
-  model: string;
-  input_tokens: number;
-  output_tokens: number;
-}
+export type CaseKind = "change_request" | "new_project";
+export type CaseStatus = "clarify" | "backlog" | "approved";
+export type Priority = "Must" | "Should" | "Could";
 
-export interface SkillInfo {
-  name: string;
-  version: string;
-  description: string;
-  layer: string;
-  required_fields: string[];
-  optional_fields: string[];
-}
-
-export interface EngagementSummary {
+export interface Story {
   id: string;
   title: string;
-  status: string;
-  archived: boolean;
+  role: string;
+  goal: string;
+  benefit: string;
+  acceptance_criteria: string[];
+  priority: Priority;
+  depends_on: string[];
+  source: string;
+  assumption: boolean;
+}
+
+export interface Backlog {
+  epics: {
+    id: string;
+    title: string;
+    goal: string;
+    features: { id: string; title: string; description: string; stories: Story[] }[];
+  }[];
+  assumptions: string[];
+}
+
+export interface HandoverRecord {
+  destination: string;
+  done: boolean;
+  error: string | null;
+  items: Record<string, { key: string; url: string }>;
+}
+
+export interface CaseSummary {
+  id: string;
+  kind: CaseKind;
+  status: CaseStatus;
+  title: string;
   created_at: string;
 }
 
-export interface EngagementDetail {
-  id: string;
-  title: string;
-  status: string;
-  archived: boolean;
-  language: string;
-  initial_input: string;
-  initial_analysis: string | null;
-  hypotheses: string | null;
-  open_questions: string | null;
-  answers: string | null;
-  refined_analysis: string | null;
-  requirements: string | null;
-  assessment: string | null;
-  extras: Record<string, string>;
-  turns: { answers: string | null; findings: string | null; open_questions: string | null }[];
-  created_at: string;
+export interface CaseDetail extends CaseSummary {
   updated_at: string;
+  request: string;
+  context: string;
+  analysis: string;
+  open_questions: string;
+  business_case: string | null;
+  rounds: { analysis: string; questions: string; answers: string }[];
+  backlog: Backlog | null;
+  findings: { id: string; message: string }[];
+  acceptance: { drafted: number; unchanged: number; edited: number; removed: number; added: number } | null;
+  handover: Partial<Record<"github" | "jira", HandoverRecord>>;
+  scope_approved_at: string | null;
+  backlog_approved_at: string | null;
 }
 
-async function getJSON<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, { headers: { ...authHeaders() } });
-  if (!res.ok) {
-    on401(res.status);
-    throw new Error(`${res.status} ${res.statusText}`);
+export type NewCase = Pick<CaseDetail, "kind" | "title" | "request" | "context">;
+
+export type HandoverTarget =
+  | { target: "github"; repository: string; token: string }
+  | { target: "jira"; site: string; project: string; email: string; token: string };
+
+export type ExportFormat = "csv" | "md" | "docx" | "pdf";
+
+/** The answer did not arrive, but the server may still be working on it. */
+class NoAnswer extends Error {}
+
+async function send(method: string, path: string, body?: unknown): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method,
+      headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...authHeaders() },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    // Also a timeout of API Gateway: its answer has no CORS headers, so the browser hides it.
+    throw new NoAnswer("Der Server ist nicht erreichbar.");
   }
-  return res.json() as Promise<T>;
+  if (res.ok) return res;
+  on401(res.status);
+  if (res.status === 503 || res.status === 504) throw new NoAnswer("Der Server antwortet nicht.");
+  const detail = (await res.json().catch(() => null))?.detail;
+  throw new Error(typeof detail === "string" ? detail : `Die Anfrage wurde abgelehnt (HTTP ${res.status}).`);
 }
 
-async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    on401(res.status);
-    let detail = `${res.status} ${res.statusText}`;
-    try {
-      const data = await res.json();
-      if (data?.detail) detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
-    } catch {
-      // no JSON body
+async function json<T>(method: string, path: string, body?: unknown): Promise<T> {
+  return (await send(method, path, body)).json();
+}
+
+/**
+ * API Gateway ends a request after 30 seconds, while the server finishes and saves the step.
+ * So if no answer arrives, look for the saved result for a while before reporting an error.
+ */
+async function patiently(step: () => Promise<CaseDetail>, find: () => Promise<CaseDetail | null>): Promise<CaseDetail> {
+  try {
+    return await step();
+  } catch (error) {
+    if (!(error instanceof NoAnswer)) throw error;
+    let unreachable = 0;
+    for (let i = 0; i < 30 && unreachable < 3; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      try {
+        const found = await find();
+        if (found) return found;
+        unreachable = 0;
+      } catch {
+        unreachable++;
+      }
     }
-    throw new Error(detail);
+    throw error;
   }
-  return res.json() as Promise<T>;
 }
 
-async function patch<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    on401(res.status);
-    throw new Error(`${res.status} ${res.statusText}`);
-  }
-  return res.json() as Promise<T>;
-}
-
-async function del(path: string): Promise<void> {
-  const res = await fetch(`${BASE}${path}`, { method: "DELETE", headers: { ...authHeaders() } });
-  if (!res.ok) {
-    on401(res.status);
-    throw new Error(`${res.status} ${res.statusText}`);
-  }
+function step(before: CaseDetail, action: string, body?: unknown): Promise<CaseDetail> {
+  return patiently(
+    () => json("POST", `/cases/${before.id}/${action}`, body ?? {}),
+    async () => {
+      const now = await json<CaseDetail>("GET", `/cases/${before.id}`);
+      return now.updated_at === before.updated_at ? null : now;
+    },
+  );
 }
 
 export const api = {
-  query: (question: string) => post<QueryResponse>("/query", { question }),
-  structureProblem: (problem_description: string, additional_context?: string) =>
-    post<StructureResponse>("/structure/problem", { problem_description, additional_context }),
-  structureRequirements: (requirements: string, context?: string) =>
-    post<StructureResponse>("/structure/requirements", { requirements, context }),
-  structureRoadmap: (input: {
-    vision: string;
-    goals: string;
-    known_scope?: string;
-    constraints?: string;
-    target_users?: string;
-  }) => post<StructureResponse>("/structure/roadmap", input),
-  stakeholders: (input: string) => post<StructureResponse>("/stakeholders", { input }),
-  getSkills: () => getJSON<{ skill_count: number; skills: SkillInfo[] }>("/skills"),
-  runSkill: (skill: string, inputs: Record<string, string>) =>
-    post<StructureResponse>("/run", { skill, inputs }),
+  query: (question: string) => json<QueryResponse>("POST", "/query", { question }),
 
-  // Engagements (Phase 2 — Interview/Discovery Mode)
-  createEngagement: (input: string) => post<EngagementDetail>("/engagements", { input }),
-  listEngagements: (includeArchived = false) =>
-    getJSON<{ count: number; engagements: EngagementSummary[] }>(
-      `/engagements${includeArchived ? "?include_archived=true" : ""}`,
-    ),
-  getEngagement: (id: string) => getJSON<EngagementDetail>(`/engagements/${id}`),
-  updateEngagement: (id: string, body: { title?: string; archived?: boolean }) =>
-    patch<EngagementDetail>(`/engagements/${id}`, body),
-  deleteEngagement: (id: string) => del(`/engagements/${id}`),
-  answerEngagement: (id: string, answers: string) =>
-    post<EngagementDetail>(`/engagements/${id}/answer`, { answers }),
-  concludeEngagement: (id: string) =>
-    post<EngagementDetail>(`/engagements/${id}/conclude`, {}),
-  generateFromEngagement: (id: string, tool: string) =>
-    post<EngagementDetail>(`/engagements/${id}/generate`, { tool }),
-  // Auth-aware download: fetch with the Bearer header (a plain <a> can't send it under JWT),
-  // then trigger a browser download from the blob.
-  downloadReport: async (id: string, format: "md" | "docx" | "pdf") => {
-    const res = await fetch(`${BASE}/engagements/${id}/report?format=${format}`, {
-      headers: { ...authHeaders() },
-    });
-    if (!res.ok) {
-      on401(res.status);
-      throw new Error(`${res.status} ${res.statusText}`);
-    }
-    const blob = await res.blob();
-    const cd = res.headers.get("Content-Disposition") ?? "";
-    const match = cd.match(/filename="?([^"]+)"?/);
-    const name = match ? match[1] : `engagement.${format}`;
-    const url = URL.createObjectURL(blob);
+  listCases: () => json<CaseSummary[]>("GET", "/cases"),
+  getCase: (id: string) => json<CaseDetail>("GET", `/cases/${id}`),
+  deleteCase: async (id: string) => void (await send("DELETE", `/cases/${id}`)),
+  createCase: async (input: NewCase) => {
+    const known = new Set((await api.listCases()).map((c) => c.id));
+    return patiently(
+      () => json("POST", "/cases", input),
+      async () => {
+        const created = (await api.listCases()).find((c) => !known.has(c.id) && c.title === input.title.trim());
+        return created ? api.getCase(created.id) : null;
+      },
+    );
+  },
+  answer: (c: CaseDetail, answers: string) => step(c, "answers", { answers }),
+  approveScope: (c: CaseDetail) => step(c, "approve-scope"),
+  saveBacklog: (id: string, backlog: Backlog) => json<CaseDetail>("PUT", `/cases/${id}/backlog`, backlog),
+  approveBacklog: (c: CaseDetail) => step(c, "approve-backlog"),
+  /** One call creates as many tickets as fit into its time; `HandoverRecord.done` says if any are left. */
+  handOver: (c: CaseDetail, target: HandoverTarget) => step(c, "handover", target),
+
+  // Auth-aware download: a plain link cannot send the Bearer header.
+  download: async (id: string, format: ExportFormat) => {
+    const res = await send("GET", `/cases/${id}/export?format=${format}`);
+    // The file name in Content-Disposition is not readable across origins, so it is set here.
+    const url = URL.createObjectURL(await res.blob());
     const a = document.createElement("a");
     a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
+    a.download = `${format === "csv" ? "tickets" : "vorhaben"}.${format}`;
     a.click();
-    a.remove();
     URL.revokeObjectURL(url);
   },
 };

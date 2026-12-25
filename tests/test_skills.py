@@ -28,6 +28,8 @@ EXPECTED_SKILLS = {
     "consulting.assess-ai-readiness",
     "consulting.articulate-value",
     "consulting.assess-ai-governance",
+    "consulting.change-impact",
+    "consulting.structure-backlog",
 }
 
 VALID_LAYERS = {"discovery", "analysis", "delivery"}
@@ -69,8 +71,8 @@ def test_system_prompt_enforces_language_and_disclaimer(skill: StructuringSkill)
     prompt = skill.system_prompt.lower()
     # Language fidelity is a hard requirement (CLAUDE.md principle #6)
     assert "language" in prompt
-    # The prompt instructs the model to emit the draft disclaimer
-    assert "disclaimer" in prompt
+    # The prompt instructs the model to emit the draft disclaimer. The backlog is JSON: the app adds it.
+    assert "disclaimer" in prompt or skill.name == "consulting.structure-backlog"
 
 
 def test_draft_disclaimer_marks_output_as_review_draft():
