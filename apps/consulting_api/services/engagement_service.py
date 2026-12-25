@@ -60,10 +60,20 @@ def with_sources(artifact: str, sources: list[SourceReference], lang: str) -> st
     return f"{result}\n\n{DRAFT_DISCLAIMER}" if DRAFT_DISCLAIMER in artifact else result
 
 
+# Models often translate the disclaimer they are asked to copy: one italic line about AI and draft.
+_DISCLAIMER_LINE = re.compile(
+    r"^_[^_\n]*\b(?:KI|AI)\b[^_\n]*(?:Entwurf|draft)[^_\n]*_[ \t]*$", re.MULTILINE | re.IGNORECASE
+)
+
+
+def _without_disclaimer(text: str) -> str:
+    return _DISCLAIMER_LINE.sub("", text.replace(DRAFT_DISCLAIMER, ""))
+
+
 def as_context(artifact: str | None) -> str:
     """An artifact as input for the next step. Its [n] labels and source list are dropped, because
     the next step numbers its own sources; the disclaimer is dropped as noise."""
-    text = _SOURCES_BLOCK.sub("\n", artifact or "").replace(DRAFT_DISCLAIMER, "")
+    text = _without_disclaimer(_SOURCES_BLOCK.sub("\n", artifact or ""))
     return _CITATION_GROUP.sub("", text).strip()
 
 
@@ -93,6 +103,8 @@ _REPORT_TEXT = {
         "intro": "AI Consulting Accelerator — Bericht zum Engagement. KI-generierter Entwurf, vor "
         "der Verwendung durch eine Fachperson zu prüfen. Ein Ausgangspunkt, kein fertiges Ergebnis.",
         "status": "Status",
+        "in_discovery": "in Abklärung",
+        "concluded": "abgeschlossen",
         "situation": "Ausgangslage",
         "analysis": "Erste Analyse",
         "hypotheses": "Hypothesen",
@@ -113,20 +125,35 @@ _REPORT_TEXT = {
 }
 
 
+_HEADING = re.compile(r"^(#{1,6})(?=\s)", re.MULTILINE)
+
+
+def _nested(body: str, title: str) -> str:
+    """Put an artifact's own headings below its section heading; drop one that repeats it."""
+    first, _, rest = body.partition("\n")
+    if first.lstrip("# ").strip().lower() == title.lower():
+        body = rest.strip()
+    levels = [len(marks) for marks in _HEADING.findall(body)]
+    if not levels:
+        return body
+    shift = max(3 - min(levels), 0)
+    return _HEADING.sub(lambda m: "#" * min(len(m[1]) + shift, 6), body)
+
+
 def build_report(engagement: Engagement) -> str:
     """Compose all of an engagement's artifacts into one Markdown report (pure)."""
     text = _REPORT_TEXT["de" if engagement.language == "de" else "en"]
     parts: list[str] = [
         f"# {engagement.title}",
         f"_{text['intro']}_",
-        f"{text['status']}: {engagement.status}",
+        f"{text['status']}: {text.get(engagement.status, engagement.status)}",
     ]
 
     def section(title: str, body: str | None) -> None:
         # The draft notice stands once at the top instead of under every section.
-        body = (body or "").replace(DRAFT_DISCLAIMER, "").strip()
+        body = _without_disclaimer(body or "").strip()
         if body:
-            parts.append(f"## {title}\n\n{body}")
+            parts.append(f"## {title}\n\n{_nested(body, title)}")
 
     section(text["situation"], engagement.initial_input)
     section(text["analysis"], engagement.initial_analysis)
