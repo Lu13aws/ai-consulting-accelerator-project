@@ -45,6 +45,7 @@ def test_list_skills_returns_all_skills(client):
         "consulting.structure-requirements",
         "consulting.analyze-stakeholders",
         "consulting.structure-roadmap",
+        "consulting.match-tickets",
         "consulting.identify-risks",
         "consulting.detect-assumptions",
         "consulting.open-questions",
