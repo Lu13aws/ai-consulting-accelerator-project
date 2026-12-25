@@ -281,7 +281,7 @@ function DetailView({ id }: { id: string }) {
     : eng.open_questions;
 
   return (
-    <div className="max-w-3xl mx-auto px-8 py-8 flex flex-col gap-6">
+    <div className="max-w-4xl mx-auto px-4 sm:px-8 py-8 flex flex-col gap-6">
       <div>
         <Link href="/engagements" className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-blue-400">
           <ArrowLeft size={12} /> All engagements
