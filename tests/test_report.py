@@ -4,12 +4,14 @@ from types import SimpleNamespace
 
 from apps.consulting_api.services.engagement_service import build_report
 from apps.consulting_api.services.report_render import render_docx, render_pdf
+from apps.consulting_api.services.skills import DRAFT_DISCLAIMER
 
 
 def _engagement(**overrides):
     base = {
         "title": "Onboarding too slow",
         "status": "concluded",
+        "language": "en",
         "initial_input": "New hires take months to ramp up.",
         "initial_analysis": "## Problem Statement\nSlow onboarding.",
         "hypotheses": "### H1\nNo structured process.",
@@ -35,6 +37,7 @@ def test_report_includes_all_sections():
         "## Situation",
         "## Initial Analysis",
         "## Hypotheses",
+        "## Round 1 — Questions",
         "## Round 1 — Answers",
         "## Round 1 — Updated Findings",
         "## Requirements",
@@ -52,6 +55,20 @@ def test_report_skips_empty_sections_and_legacy_fallback():
     assert "## Round 1" not in md
     assert "## Refined Analysis" in md
     assert "## Roadmap" not in md  # extras empty → skipped
+
+
+def test_report_pairs_questions_with_their_answers():
+    md = build_report(_engagement())
+    assert md.index("How many hires?") < md.index("50/year")
+    # Budget? was asked after round 1 and never answered
+    assert "## Open Questions (not answered yet)\n\nBudget?" in md
+
+
+def test_german_report_has_german_headings_and_one_draft_notice():
+    md = build_report(_engagement(language="de", assessment=f"## Fazit\nText\n\n{DRAFT_DISCLAIMER}"))
+    assert "## Ausgangslage" in md and "## Situation" not in md
+    assert "KI-generierter Entwurf" in md
+    assert DRAFT_DISCLAIMER not in md
 
 
 def test_render_docx_produces_a_word_file():

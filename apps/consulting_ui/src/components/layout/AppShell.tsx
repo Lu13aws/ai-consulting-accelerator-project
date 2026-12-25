@@ -31,9 +31,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   if (AUTH_ENABLED && (!mounted || !getAuth())) return null;
 
   return (
-    <>
+    <div className="flex min-w-0 flex-1 flex-col md:flex-row">
       <Sidebar />
-      <main className="flex-1 overflow-y-auto bg-slate-950">{children}</main>
-    </>
+      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-slate-950">{children}</main>
+    </div>
   );
 }

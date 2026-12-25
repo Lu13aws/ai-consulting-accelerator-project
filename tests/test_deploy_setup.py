@@ -50,7 +50,7 @@ def test_find_distribution_accepts_the_website_endpoint_origin():
         oidc.find_distribution(_distribution("other-bucket.s3.amazonaws.com"))
 
 
-@pytest.mark.parametrize("name", ["deploy-api.yml", "deploy-ui.yml"])
+@pytest.mark.parametrize("name", ["deploy-api.yml", "deploy-ui.yml", "quality-check.yml"])
 def test_deploys_are_manual_and_use_no_stored_keys(name):
     workflow = (WORKFLOWS / name).read_text()
     assert "workflow_dispatch:" in workflow

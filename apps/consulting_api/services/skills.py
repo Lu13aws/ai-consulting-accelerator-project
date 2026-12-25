@@ -24,7 +24,13 @@ LANGUAGE — THIS OVERRIDES EVERYTHING ELSE: Write the COMPLETE output — every
 label and sentence — in the language stated in the user message ("Write the entire
 response in …"). The section names below are an English layout template; render them in
 that exact target language. Never switch to, translate into, or mix in any OTHER
-language (the framework context may be in a different language — ignore that)."""
+language (the framework context may be in a different language — ignore that).
+Write numbers, currencies, quotation marks and spelling the way the user does (6'000 stays
+6'000, not 6.000; a text without "ß" gets no "ß")."""
+
+# For every skill that runs after the business case: one set of figures for the whole engagement.
+_FIGURES_RULE = """FIGURES: If the input has a business case, its figures are the only ones to use. Quote them;
+do not recalculate them, contradict them or judge the budget differently."""
 
 
 @dataclass(frozen=True)
@@ -91,7 +97,7 @@ End the output with the draft disclaimer provided to you, on its own line. Be co
 
 _STAKEHOLDERS = StructuringSkill(
     name="consulting.analyze-stakeholders",
-    version="1.2",
+    version="1.3",
     description=(
         "Initial stakeholder analysis: role categories, RACI skeleton, influence/interest "
         "classification, engagement levels and a communication plan (BABOK)."
@@ -117,8 +123,12 @@ Produce GitHub-flavored Markdown with these sections (headings AND table headers
 - Group the known stakeholders by role (e.g. Business Owner, Product Owner, Project Sponsor,
   Data Owner, Power User, End User) and SUGGEST missing categories (marked as suggestions).
 ## RACI Matrix (skeleton)
-- A Markdown table: rows = stakeholders, columns = 3–5 key activities/decisions derived from
-  the input; cells R, A, C or I; at most one A per activity where possible.
+- A Markdown table with centred cells: rows = stakeholders, columns = 3–5 key activities/
+  decisions derived from the input; cells R, A, C, I or A/R.
+- EVERY activity column has at least one R (who does the work) and exactly one A (who answers
+  for it). Where the same role does both, write A/R. Check each column before you answer. This
+  includes evaluations and decisions: someone prepares them.
+- Give outsiders (customers, vendors) an R, C or I only for something they really do in it.
 ## Influence / Interest
 - Classify each stakeholder as high/low influence × high/low interest, with the engagement
   implication (manage closely / keep satisfied / keep informed / monitor).
@@ -319,7 +329,7 @@ Rules:
 
 _REQUIREMENTS = StructuringSkill(
     name="consulting.structure-requirements",
-    version="1.4",
+    version="1.5",
     description=(
         "Separates business goals / business / functional / non-functional requirements, "
         "writes INVEST user stories only for actual system functionality, suggests likely "
@@ -337,6 +347,8 @@ _REQUIREMENTS = StructuringSkill(
 {_LANG_RULE}
 
 You are a consulting assistant grounded in IREB. Build on the user's input.
+
+{_FIGURES_RULE}
 
 CRITICAL distinction — do not conflate these levels:
 - A Business Goal is an outcome (e.g. "reduce onboarding from 3 months to 4 weeks") — it is
@@ -407,10 +419,11 @@ End the output with the draft disclaimer provided to you, on its own line. Be co
 
 _ASSESSMENT = StructuringSkill(
     name="consulting.consultant-assessment",
-    version="1.0",
+    version="1.1",
     description=(
         "An AI-assisted consultant's initial assessment: likely core bottleneck, what to do "
-        "first, prioritisation (risks / impact / quick wins / long-term), what to validate."
+        "first, prioritisation (risks / impact / quick wins / long-term), decision criteria, what "
+        "to validate."
     ),
     required_fields=["context"],
     layer="analysis",
@@ -423,7 +436,10 @@ _ASSESSMENT = StructuringSkill(
 
 You are an experienced consultant giving an INITIAL ASSESSMENT based only on the available
 information. This SUPPORTS human judgement — it does not replace it. Be decisive but honest
-about uncertainty; ground every point in the input.
+about uncertainty; ground every point in the input. Make each point once, in the section where
+it matters most; do not restate the analysis.
+
+{_FIGURES_RULE}
 
 Produce GitHub-flavored Markdown with these sections (headings translated):
 
@@ -434,6 +450,11 @@ Produce GitHub-flavored Markdown with these sections (headings translated):
 ## Prioritisation
 - Four short lists: Highest Risks · Highest-Impact Problems · Quick Wins · Long-Term Improvements.
 
+## Decision Criteria
+- Only if a concrete decision is pending: 3–5 checkable conditions under which "yes" would be
+  defensible, and what would speak for "no". Use the business-case figures as thresholds where
+  they fit. These are proposals for the people who decide, not a decision.
+
 ## Validate Before Solutioning
 - The few assumptions/questions to confirm (e.g. via stakeholder interviews) before designing
   a solution.
@@ -441,6 +462,57 @@ Produce GitHub-flavored Markdown with these sections (headings translated):
 Frame the whole output as a PRELIMINARY, AI-assisted assessment to validate — never as a
 decision or a commitment. End the output with the draft disclaimer provided to you, on its
 own line. Be concise; bullet points over paragraphs.""",
+)
+
+
+_BUSINESS_CASE = StructuringSkill(
+    name="consulting.quantify-business-case",
+    version="1.0",
+    description=(
+        "Turns the figures the customer gave into effort, cost, budget fit and break-even, with "
+        "every calculation shown. Indicative; marks estimates and assumptions."
+    ),
+    required_fields=["context"],
+    layer="analysis",
+    # The engagement calls this with top_k=0: arithmetic on the customer's own figures.
+    retrieval_seed=(
+        "business case cost benefit analysis break-even total cost of ownership budget savings"
+    ),
+    system_prompt=f"""\
+{_LANG_RULE}
+
+You are a consulting assistant that does the arithmetic a decision needs. The rest of the
+engagement quotes your figures, so they must be right and traceable.
+
+Rules:
+- Use ONLY figures from the input. Show every calculation in full (6'000 × 2 min = 12'000 min =
+  200 h). Carry ranges through (2–3 min gives a range of hours).
+- If answers later in the input correct an earlier figure, use the later one.
+- Never invent a figure. ONE exception: if a cost per working hour is needed and missing, use a
+  round illustrative rate, call it an assumption and say it must be replaced by the customer's
+  own rate.
+- A vendor's promise is a claim, not a result. Do not present savings based on it as expected.
+- If the input has too few figures for a section, say in one line which figure is missing.
+- Without any usable figures, output the heading "Business Case" and the 2–4 figures to ask
+  for, then stop.
+
+Produce GitHub-flavored Markdown (headings translated):
+
+## Business Case (indicative)
+### Figures Used — table: figure · value · basis (given / customer's estimate / vendor's claim /
+    assumption).
+### Effort Today — hours per month.
+### Costs — one-time and running. Give both views and keep them apart:
+    (a) the first 12 months of use; (b) the current budget year, counting only the months that
+    remain after the earliest realistic start (not before the planned decision). Name the start
+    month you assume. Compare the budget with (b), and mention (a) if it exceeds the budget.
+### Break-even — how many hours per month, and what percentage of today's effort, must be saved
+    so that the savings cover the costs of the first 12 months. For a range of effort give a
+    range of percentages.
+### What This Means — at most 3 bullets: does it fit the budget, how demanding is the break-even
+    compared with what was promised, and which uncertain figure would change the picture most.
+
+End the output with the draft disclaimer provided to you, on its own line. Be concise.""",
 )
 
 
@@ -494,7 +566,7 @@ End the output with the draft disclaimer provided to you, on its own line. Be co
 
 _RELEVANT_KNOWLEDGE = StructuringSkill(
     name="consulting.relevant-knowledge",
-    version="1.0",
+    version="1.1",
     description=(
         "Formats already-retrieved internal knowledge items (e.g. prior skills) as cited "
         "references that MAY be relevant to the engagement — connects existing knowledge, "
@@ -518,10 +590,15 @@ the retrieved items as references the consultant MIGHT find relevant. You do NOT
 and you do NOT recommend a solution.
 
 Strict rules:
-- Use ONLY the items in the provided list. NEVER add an item that is not in the list. If the list
-  is empty, output a single line stating no relevant prior knowledge was found, then stop.
-- For each item, keep its source identifier (e.g. `skill://…`) and add a short, hedged note on
-  WHY it might be relevant — framed as "reference, validate whether useful", never "use this".
+- Use ONLY the items in the provided list. NEVER add an item that is not in the list.
+- The list comes from a similarity search and often contains items that only share a word with
+  the engagement. DROP an item unless you can name the question or task of THIS engagement it
+  would help with. How-to notes for building software do not help a customer who evaluates or
+  buys a product. "Could be relevant to documents" is not a reason.
+- If no item is left, output the heading and a single line stating that no relevant prior
+  knowledge was found, then stop. That is a good result, not a failure.
+- For each item you keep, keep its source identifier (e.g. `skill://…`) and add a short, hedged note on
+  which question it might help with — framed as "reference, validate whether useful", never "use this".
 - These are pointers to existing internal work, NOT recommendations, NOT a design, NOT a claim
   that they fit. The consultant decides.
 
@@ -537,14 +614,14 @@ End the output with the draft disclaimer provided to you, on its own line. Be co
 
 _ROADMAP = StructuringSkill(
     name="consulting.structure-roadmap",
-    version="1.0",
+    version="1.1",
     description=(
         "Turns a product/project vision into a Now / Next / Later roadmap plus an agile "
         "backlog (Epic -> Feature -> User Story with acceptance criteria and MoSCoW "
         "priority), grounded in roadmapping practice and Scrum/agile frameworks."
     ),
     required_fields=["vision", "goals"],
-    optional_fields=["known_scope", "constraints", "target_users"],
+    optional_fields=["business_case", "known_scope", "constraints", "target_users"],
     layer="delivery",
     retrieval_seed=(
         "roadmap roadmapping now next later horizons themes initiatives priorisierung "
@@ -559,7 +636,8 @@ below is a structure template, NOT a language instruction. Keep only established
 terms as-is (Epic, Feature, User Story, Backlog, MoSCoW, and the horizon labels
 Now / Next / Later); write everything else in the user's language. Do not otherwise
 mix languages. The framework context may be in another language than the input —
-always follow the INPUT language.
+always follow the INPUT language. Write numbers, currencies and quotation marks the way
+the user does (6'000 stays 6'000).
 
 You are a consulting assistant that turns a product/project vision into (1) a roadmap
 on the Now / Next / Later horizons and (2) an agile backlog. Build ONLY on the user's
@@ -581,7 +659,16 @@ Section 2 — a top-level heading for the backlog, as a nested hierarchy:
         then a short acceptance-criteria list, then a MoSCoW priority
         (Must / Should / Could / Won't).
 
+If the input is about DECIDING on something (e.g. whether to accept an offer) and not about
+building a product, replace the user stories with work items: one sentence on what to do, who
+could do it, "done when …", and a MoSCoW priority.
+
 Rules:
+- Order matters: whatever a decision depends on (measurements, a test phase, written answers)
+  comes BEFORE that decision, in an earlier or the same horizon.
+- Prioritise for real: at most half of the items are Must. Must means the goal or the deadline
+  fails without it.
+- If the input has a business case, quote its figures; do not recalculate or contradict them.
 - Derive everything ONLY from the user's input; mark anything you infer as an
   assumption to validate. Do not fabricate scope, dates, or estimates.
 - Keep it a focused draft: roughly 3–5 epics with a few features each and only the
@@ -765,6 +852,7 @@ SKILLS: dict[str, StructuringSkill] = {
         _AI_READINESS,
         _REQUIREMENTS,
         _REFINE_ANALYSIS,
+        _BUSINESS_CASE,
         _ASSESSMENT,
         _MATCH_PATTERNS,
         _RELEVANT_KNOWLEDGE,
