@@ -13,7 +13,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from apps.consulting_api.services.consulting_service import _detect_language
+from apps.consulting_api.services.language import detect_language
 from apps.consulting_api.services.raci import raci_problems
 from apps.consulting_api.services.skills import DRAFT_DISCLAIMER
 
@@ -32,7 +32,7 @@ def check_nonempty(artifact: str, min_len: int = 200) -> CheckResult:
 
 def check_language(artifact: str, expected_lang: str) -> CheckResult:
     """The output language must match the (expected) input language — the language lock."""
-    got = _detect_language(artifact)
+    got = detect_language(artifact)
     return CheckResult("language_lock", got == expected_lang, f"expected {expected_lang}, got {got}")
 
 
@@ -73,6 +73,18 @@ def check_citations(artifact: str, n_sources: int) -> CheckResult:
         "citations",
         ok,
         f"cites {out_of_range} but only {n_sources} sources" if not ok else f"{len(markers)} marker(s), {n_sources} sources",
+    )
+
+
+_SOURCE_LINE = re.compile(r"^- \[\d+\] (.+)$", re.MULTILINE)
+
+
+def check_method_sources(report: str, minimum: int = 2) -> CheckResult:
+    """The report rests on the framework library: it cites several different documents. A report
+    without any citation fails; the earlier rule let it pass because there was nothing to object to."""
+    documents = sorted(set(_SOURCE_LINE.findall(report)))
+    return CheckResult(
+        "method_sources", len(documents) >= minimum, f"{len(documents)} documents cited: {documents}"
     )
 
 

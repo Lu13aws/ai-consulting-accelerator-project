@@ -1,6 +1,7 @@
 """Unit tests for the structuring skills registry (no DB / no LLM)."""
 
 import pytest
+from apps.consulting_api.services.language import detect_language
 from apps.consulting_api.services.skills import (
     DRAFT_DISCLAIMER,
     SKILLS,
@@ -58,7 +59,8 @@ def test_skill_contract_is_well_formed(skill: StructuringSkill):
     assert skill.description
     assert skill.required_fields, "every skill must declare at least one required field"
     assert skill.system_prompt.strip()
-    assert skill.retrieval_seed.strip()
+    assert skill.method_question.keys() == {"de", "en"}
+    assert all(detect_language(q) == lang for lang, q in skill.method_question.items())
     assert skill.layer in VALID_LAYERS
 
 

@@ -41,8 +41,10 @@ class StructuringSkill:
     required_fields: list[str]
     optional_fields: list[str] = field(default_factory=list)
     layer: str = "analysis"  # discovery | analysis | delivery
-    # Anchor query used to retrieve grounding chunks from the consulting corpus.
-    retrieval_seed: str = ""
+    # The question to the framework library, per output language. It asks for the METHOD this skill
+    # applies. The client's text is not part of the search: it only finds passages about a similar
+    # business (receipts, invoices), never the handbook chapter on the method.
+    method_question: dict[str, str] = field(default_factory=dict)
     system_prompt: str = ""
     # True when the skill's own prompt already ends with a tailored disclaimer — the service then
     # does NOT also append the shared DRAFT_DISCLAIMER (avoids a double disclaimer).
@@ -62,11 +64,10 @@ _BUSINESS_PROBLEM = StructuringSkill(
     required_fields=["problem_description"],
     optional_fields=["additional_context"],
     layer="discovery",
-    retrieval_seed=(
-        "business problem definition business need current state target state gap pain points "
-        "business goals success metrics root cause affected stakeholders business impact "
-        "scope boundary in scope out of scope IREB BABOK"
-    ),
+    method_question={
+        "de": "Wie definiert man Problem, Ziele, Stakeholder und Systemumfang (Scope) zu Beginn eines Vorhabens?",
+        "en": "How do you define the business need, problem, goals, stakeholders and scope at the start of an initiative?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -105,11 +106,10 @@ _STAKEHOLDERS = StructuringSkill(
     required_fields=["project_description", "known_stakeholders"],
     optional_fields=["context"],
     layer="discovery",
-    retrieval_seed=(
-        "BABOK stakeholder analysis knowledge area stakeholder list onion diagram RACI "
-        "responsible accountable consulted informed engagement levels influence interest "
-        "grid communication plan business owner product owner sponsor data owner"
-    ),
+    method_question={
+        "de": "Wie identifiziert und analysiert man Stakeholder, ihren Einfluss, ihr Interesse und ihre Verantwortung?",
+        "en": "How are stakeholders identified and analysed: stakeholder list, influence, interest, RACI matrix, engagement?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -148,10 +148,10 @@ _RISKS = StructuringSkill(
     description="Identifies project/solution risks: Risk, Impact, Probability, Recommendation.",
     required_fields=["context"],
     layer="discovery",
-    retrieval_seed=(
-        "risk register risk impact probability likelihood mitigation recommendation project "
-        "risks dependencies assumptions delivery risk"
-    ),
+    method_question={
+        "de": "Wie werden Risiken eines Projekts identifiziert, bewertet und behandelt?",
+        "en": "How are project risks identified, assessed and treated?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -173,9 +173,10 @@ _ASSUMPTIONS = StructuringSkill(
     description="Surfaces the implicit assumptions behind a project, each marked as an assumption to validate.",
     required_fields=["context"],
     layer="discovery",
-    retrieval_seed=(
-        "assumptions implicit premises preconditions dependencies to validate constraints"
-    ),
+    method_question={
+        "de": "Wie erkennt und prüft man Annahmen, Randbedingungen und Abhängigkeiten in Anforderungen?",
+        "en": "How are assumptions, constraints and dependencies identified and validated?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -195,10 +196,10 @@ _OPEN_QUESTIONS = StructuringSkill(
     description="Generates context-aware clarification questions to ask before designing a solution.",
     required_fields=["context"],
     layer="discovery",
-    retrieval_seed=(
-        "open questions clarification discovery scope users volume data budget timeline "
-        "compliance security integrations success criteria elicitation"
-    ),
+    method_question={
+        "de": "Welche Fragen und Techniken helfen bei der Anforderungsermittlung im Interview mit Stakeholdern?",
+        "en": "Which questions and techniques help to elicit requirements in stakeholder interviews?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -226,10 +227,10 @@ _HYPOTHESES = StructuringSkill(
     description="Generates evidence-grounded, confidence-ranked root-cause hypotheses.",
     required_fields=["context"],
     layer="discovery",
-    retrieval_seed=(
-        "root cause hypotheses possible causes investigation diagnosis five whys analysis "
-        "single source of truth data quality process"
-    ),
+    method_question={
+        "de": "Wie findet man die Ursachen eines Problems (Ursachenanalyse)?",
+        "en": "How do you find the root causes of a business problem?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -259,10 +260,10 @@ _INTERVIEW_GUIDE = StructuringSkill(
     description="Produces a stakeholder discovery interview guide, grounded in requirements elicitation.",
     required_fields=["context"],
     layer="discovery",
-    retrieval_seed=(
-        "interview guide discovery questions requirements elicitation stakeholder interview "
-        "IREB elicitation techniques current process pain points goals"
-    ),
+    method_question={
+        "de": "Wie bereitet man ein Interview zur Anforderungsermittlung vor und führt es durch?",
+        "en": "How do you prepare and conduct an interview to elicit requirements?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -289,9 +290,10 @@ _AI_READINESS = StructuringSkill(
     required_fields=["organization_description", "current_ai_usage", "primary_use_case_intent"],
     optional_fields=["industry", "team_size", "existing_data_infrastructure", "regulatory_context"],
     layer="discovery",
-    retrieval_seed=(
-        "AI readiness assessment organisational maturity data talent governance technology process"
-    ),
+    method_question={
+        "de": "Wie beurteilt man die Fähigkeiten, Lücken und Bereitschaft einer Organisation für eine Veränderung?",
+        "en": "How do you assess the capabilities, gaps and readiness of an organisation for a change?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -339,11 +341,10 @@ _REQUIREMENTS = StructuringSkill(
     required_fields=["requirements"],
     optional_fields=["context"],
     layer="analysis",
-    retrieval_seed=(
-        "business goal business requirement functional non-functional constraint assumption "
-        "risk open question out of scope INVEST user stories acceptance criteria IREB quality "
-        "unambiguous complete consistent verifiable atomic system capability"
-    ),
+    method_question={
+        "de": "Welche Arten von Anforderungen und welche Qualitätskriterien für Anforderungen gibt es laut IREB?",
+        "en": "Which types of requirements and which quality criteria for requirements exist according to IREB?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -392,10 +393,10 @@ _REFINE_ANALYSIS = StructuringSkill(
     required_fields=["initial_analysis", "answers"],
     optional_fields=["open_questions", "initial_input"],
     layer="analysis",
-    retrieval_seed=(
-        "refined analysis updated findings new information answers clarification evolve "
-        "revise assumptions root cause"
-    ),
+    method_question={
+        "de": "Wie prüft und konsolidiert man ermittelte Anforderungen und löst Widersprüche auf?",
+        "en": "How are elicitation results confirmed, consolidated and conflicts resolved?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -428,10 +429,10 @@ _ASSESSMENT = StructuringSkill(
     ),
     required_fields=["context"],
     layer="analysis",
-    retrieval_seed=(
-        "prioritisation highest risk high impact quick wins long term assessment recommendation "
-        "bottleneck validate assumptions next steps consulting judgement"
-    ),
+    method_question={
+        "de": "Wie bewertet und priorisiert man Lösungsoptionen anhand von Kriterien?",
+        "en": "How are solution options evaluated and prioritised against criteria?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -476,9 +477,10 @@ _BUSINESS_CASE = StructuringSkill(
     required_fields=["context"],
     layer="analysis",
     # The engagement calls this with top_k=0: arithmetic on the customer's own figures.
-    retrieval_seed=(
-        "business case cost benefit analysis break-even total cost of ownership budget savings"
-    ),
+    method_question={
+        "de": "Wie vergleicht man Kosten und Nutzen einer Lösung in einem Business Case?",
+        "en": "How are the costs and benefits of a solution compared in a business case?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -531,12 +533,12 @@ _MATCH_PATTERNS = StructuringSkill(
     optional_fields=["patterns"],
     layer="analysis",
     # The engagement invokes this with top_k=0 — the grounding is the pattern catalog passed
-    # as input, not the framework RAG. The seed only applies if called via the generic /run
+    # as input, not the framework RAG. The method question only applies if called via the generic /run
     # route (top_k>0), where light framework grounding is harmless.
-    retrieval_seed=(
-        "project archetype pattern reference typical business goals common stakeholders "
-        "common risks assumptions pitfalls success factors knowledge hub enterprise search"
-    ),
+    method_question={
+        "de": "Welche Ziele, Stakeholder und Risiken sind für ein Vorhaben typisch?",
+        "en": "Which goals, stakeholders and risks are typical for an initiative?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -579,11 +581,11 @@ _RELEVANT_KNOWLEDGE = StructuringSkill(
     optional_fields=["context"],
     layer="analysis",
     # Grounding is the retrieved items passed in (the engagement calls this with top_k=0);
-    # the seed only matters if invoked via the generic /run route.
-    retrieval_seed=(
-        "relevant existing internal knowledge prior skills architecture decisions references "
-        "organizational memory cross reference"
-    ),
+    # the method question only matters if invoked via the generic /run route.
+    method_question={
+        "de": "Wie nutzt man vorhandenes Wissen und bestehende Dokumente als Anforderungsquelle?",
+        "en": "How is existing knowledge and documentation used as a source of requirements?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -626,11 +628,10 @@ _ROADMAP = StructuringSkill(
     required_fields=["vision", "goals"],
     optional_fields=["business_case", "known_scope", "constraints", "target_users"],
     layer="delivery",
-    retrieval_seed=(
-        "roadmap roadmapping now next later horizons themes initiatives priorisierung "
-        "product backlog epic feature user story acceptance criteria MoSCoW must should "
-        "could sprint agile scrum"
-    ),
+    method_question={
+        "de": "Wie erstellt man eine Roadmap und priorisiert ein Product Backlog mit Epics und User Stories?",
+        "en": "How do you build a roadmap and prioritise a product backlog with epics and user stories?",
+    },
     system_prompt="""\
 LANGUAGE — THIS OVERRIDES EVERYTHING ELSE: First detect the language of the user's
 input below and write the COMPLETE output in that exact language — headings, titles,
@@ -696,10 +697,10 @@ _ARTICULATE_VALUE = StructuringSkill(
     required_fields=["initiative_description", "target_stakeholders", "current_state_pain"],
     optional_fields=["quantitative_targets", "qualitative_benefits", "timeline", "industry"],
     layer="delivery",
-    retrieval_seed=(
-        "business value articulation ROI benefits realization KPI executive communication "
-        "transformation"
-    ),
+    method_question={
+        "de": "Wie beschreibt und misst man den geschäftlichen Nutzen einer Lösung für Entscheider?",
+        "en": "How is the business value of a solution described and measured for decision makers?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -745,10 +746,10 @@ _COMPLIANCE_MATURITY = StructuringSkill(
     required_fields=["project_description", "data_categories", "user_types", "deployment_context"],
     optional_fields=["existing_controls", "target_maturity_level"],
     layer="analysis",
-    retrieval_seed=(
-        "AI compliance maturity assessment NIST AI RMF GDPR controls gap analysis "
-        "data protection"
-    ),
+    method_question={
+        "de": "Welche Pflichten zum Schutz und zur Sicherheit der Verarbeitung personenbezogener Daten gelten nach der DSGVO (GDPR)?",
+        "en": "Which obligations for the security and protection of personal data processing apply under the GDPR?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 
@@ -800,10 +801,10 @@ _AI_GOVERNANCE = StructuringSkill(
     required_fields=["ai_system_description", "deployment_context", "user_types", "data_categories"],
     optional_fields=["existing_policies", "regulatory_environment", "industry", "decision_autonomy_level"],
     layer="analysis",
-    retrieval_seed=(
-        "AI governance NIST AI RMF EU AI Act risk management accountability compliance "
-        "organisational controls"
-    ),
+    method_question={
+        "de": "Welche Pflichten gelten nach dem EU AI Act für Hochrisiko-KI-Systeme, Risikomanagement und menschliche Aufsicht?",
+        "en": "Which obligations for high-risk AI systems, risk management and human oversight apply under the EU AI Act?",
+    },
     system_prompt=f"""\
 {_LANG_RULE}
 

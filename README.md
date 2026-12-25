@@ -116,7 +116,7 @@ User question  (UI /chat)
 User input  (UI /discovery, /analysis, /delivery — tabbed tool pages per layer)
 → POST /api/v1/consulting/{structure/*, run, stakeholders}
 → named skill (skills registry) + server-side language detect (DE/EN lock)
-→ retrieve grounding chunks            (filtered to the input language)
+→ retrieve framework passages          (the skill's method question in the input language)
 → LLM → structured Markdown artifact + sources + draft disclaimer
 ```
 
@@ -381,9 +381,21 @@ Spanish headings) in the structuring/discovery skills.
 English template category lists in the prompt biased the output to the wrong language.
 
 **Fix:** detect the input language server-side (`de`/`en`), pass an explicit
-`"Write the entire response in <language>."` instruction, **and** filter retrieved grounding
-chunks to the input language (by detected chunk-content language, since stored metadata is
-often `unknown`).
+`"Write the entire response in <language>."` instruction, and check the output: if it comes back in
+the wrong language, the service asks once more. The search question is in the input language, so it
+prefers handbooks in that language without excluding standards that exist only in the other one.
+
+### Structuring skills hardly cited the frameworks
+
+**Symptom:** engagement reports of about 5,500 words had 0 to 4 citations, all from one BPMN
+handbook. English input got no sources at all. The quality check still passed.
+
+**Root cause:** the search text contained the whole client description, so it found passages about a
+similar business (receipts, invoices) instead of the method. Most hits were then removed by a language
+filter. The check only objected to labels without a source list, never to a report without labels.
+
+**Fix:** each skill has a `method_question` (DE/EN) that is searched on its own, the prompt asks for
+citations of methods only, and `check_method_sources` fails when fewer than two documents are cited.
 
 ### UI rendered white with faint text
 
@@ -422,8 +434,9 @@ own Lambda build).
 - A "public" shared RDS in a private VPC is unreachable from a laptop — verify
   `PubliclyAccessible` before assuming local access; keep a local Docker DB for dev.
 - LLM output language is fragile: never rely on the model to infer it — detect it
-  deterministically and instruct it explicitly; cross-language grounding context will flip
-  the output otherwise.
+  deterministically, instruct it explicitly and check the output.
+- Search for the knowledge a step needs, not with everything the user wrote.
+- A check must fail when there is nothing to check.
 - Browser/`.next` CSS caching masks theme changes — when "it still looks wrong", restart the
   dev server and hard-refresh before debugging the code.
 - Most "agents" in a consulting product are really **skills** (single-shot structured output)

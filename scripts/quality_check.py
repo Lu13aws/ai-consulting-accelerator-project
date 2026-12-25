@@ -21,6 +21,7 @@ import boto3
 from apps.consulting_api.services.eval_checks import (
     CheckResult,
     check_language,
+    check_method_sources,
     check_must_share,
     check_raci,
 )
@@ -46,6 +47,14 @@ ANSWERS = """\
 - Zum Speicherort der Daten gibt es bisher nur die mündliche Aussage «in Europa».
 - Das Budget für dieses Jahr liegt bei höchstens CHF 40'000.
 - Eine Testphase wurde noch nicht besprochen."""
+
+
+# (expected language, input): an English case, and a German one so short that it once passed as English.
+SINGLE_SKILL_CASES = [
+    ("en", "Three clerks enter 6,000 receipts per month by hand. Clients wait more than a week for answers. "
+     "A vendor offers an AI solution, but it is unclear where the data is processed."),
+    ("de", "Rechnungen werden manuell erfasst, Fehler passieren oft. Kunden warten lange."),
+]
 
 
 class LiveApi:
@@ -90,10 +99,22 @@ def run_checks(engagement: dict, report: str) -> list[CheckResult]:
             "break-even at about 20 to 30 % of today's effort",
         ),
         CheckResult("number_style", "6.000" not in report and "40.000" not in report, "Swiss separators kept"),
-        CheckResult("sources", "[1]" not in report or "**Quellen:**" in report, "labels come with a source list"),
+        check_method_sources(report),
         check_raci(engagement["extras"]["stakeholders"]),
         check_must_share(engagement["extras"]["roadmap"]),
     ]
+
+
+def single_skill_checks(api: LiveApi) -> list[CheckResult]:
+    results = []
+    for lang, text in SINGLE_SKILL_CASES:
+        body = {"skill": "consulting.identify-risks", "inputs": {"context": text}}
+        response = json.loads(api.call("POST", "/api/v1/consulting/run", body))
+        language = check_language(response["artifact"], lang)
+        results.append(CheckResult(f"language_{lang}", language.passed, language.detail))
+        found = sorted({s["source_uri"].rsplit("/", 1)[-1] for s in response["sources"]})
+        results.append(CheckResult(f"retrieval_{lang}", bool(found), f"found: {found}"))
+    return results
 
 
 def main() -> int:
@@ -121,6 +142,7 @@ def main() -> int:
         api.call("DELETE", path)
 
     checks = run_checks(engagement, report)
+    checks += single_skill_checks(api)
     checks.append(CheckResult("duration", not slow, f"over {API_GATEWAY_LIMIT} s: {slow or 'none'}"))
     print()
     for c in checks:
