@@ -2,9 +2,11 @@
 
 import json
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
+from aiplatform.storage import database
+from apps.consulting_api import lambda_handler
 from apps.consulting_api.main import app
 from mangum import Mangum
 from scripts import setup_github_oidc as oidc
@@ -71,3 +73,22 @@ def test_smoke_answer_needs_text_and_sources():
     assert not smoke.check_answer(response(200, answer="A.", sources=[]))
     assert not smoke.check_answer(response(200, answer=" ", sources=[{"chunk_id": "1"}]))
     assert not smoke.check_answer(response(500, detail="error"))
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_maintenance_action_leaves_no_connections_for_the_next_request(monkeypatch, fails):
+    engine = MagicMock(dispose=AsyncMock())
+    monkeypatch.setattr(database, "engine", engine)
+
+    async def action():
+        assert engine.dispose.await_args_list == [call(close=False)]
+        if fails:
+            raise ValueError
+        return "done"
+
+    if fails:
+        with pytest.raises(ValueError):
+            lambda_handler._run_action(action())
+    else:
+        assert lambda_handler._run_action(action()) == "done"
+    assert engine.dispose.await_args_list == [call(close=False), call()]

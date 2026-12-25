@@ -32,11 +32,17 @@ async def _with_fresh_pool(coro):
     with "got Future attached to a different loop" / "another operation is in progress". Drop the
     stale pool first so new connections open in THIS loop (close=False avoids awaiting the old
     cross-loop connections). The coroutine is created by the caller but only awaited here, after
-    the dispose."""
+    the dispose.
+
+    Close the pool again afterwards: its connections belong to this loop, which ends with the
+    action. Left in the pool, they make every following API request on this container fail."""
     from aiplatform.storage.database import engine
 
     await engine.dispose(close=False)
-    return await coro
+    try:
+        return await coro
+    finally:
+        await engine.dispose()
 
 
 def _run_action(coro):
