@@ -57,6 +57,9 @@
   .field {
     @apply w-full border border-ink/50 bg-white px-4 py-3 text-base leading-relaxed placeholder:text-ink/55;
   }
+  .masked:not(:placeholder-shown) {
+    -webkit-text-security: disc;
+  }
   .label {
     @apply mb-2 block font-semibold;
   }

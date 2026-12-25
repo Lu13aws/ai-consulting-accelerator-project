@@ -669,7 +669,9 @@ compliance posture documented; 72 tests green.
   stories read badly in German («damit den Stand nicht eintippen müssen»), criteria were questions and more
   than half were Must. `structure-backlog` v1.1 fixed this in the second run, the quality check now looks for it.
   That run cited no handbook, so `refine-analysis` v1.2 has a section that names how to confirm open points.
-- **Not yet tested:** handover against a real GitHub repository and a real Jira site.
+- **Handover:** the code created an invented backlog as 8 linked issues in a real private GitHub repository,
+  continued after an interruption without duplicates, and a project board picked the issues up by label.
+- **Not yet tested:** handover to a real Jira site.
 
 ---
 
