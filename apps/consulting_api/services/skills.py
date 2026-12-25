@@ -97,7 +97,7 @@ End the output with the draft disclaimer provided to you, on its own line. Be co
 
 _STAKEHOLDERS = StructuringSkill(
     name="consulting.analyze-stakeholders",
-    version="1.3",
+    version="1.4",
     description=(
         "Initial stakeholder analysis: role categories, RACI skeleton, influence/interest "
         "classification, engagement levels and a communication plan (BABOK)."
@@ -468,7 +468,7 @@ own line. Be concise; bullet points over paragraphs.""",
 
 _BUSINESS_CASE = StructuringSkill(
     name="consulting.quantify-business-case",
-    version="1.0",
+    version="1.1",
     description=(
         "Turns the figures the customer gave into effort, cost, budget fit and break-even, with "
         "every calculation shown. Indicative; marks estimates and assumptions."
@@ -617,7 +617,7 @@ End the output with the draft disclaimer provided to you, on its own line. Be co
 
 _ROADMAP = StructuringSkill(
     name="consulting.structure-roadmap",
-    version="1.1",
+    version="1.2",
     description=(
         "Turns a product/project vision into a Now / Next / Later roadmap plus an agile "
         "backlog (Epic -> Feature -> User Story with acceptance criteria and MoSCoW "
