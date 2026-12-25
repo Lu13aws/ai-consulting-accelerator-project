@@ -385,7 +385,7 @@ End the output with the draft disclaimer provided to you, on its own line. Be co
 
 _REFINE_ANALYSIS = StructuringSkill(
     name="consulting.refine-analysis",
-    version="1.0",
+    version="1.1",
     description=(
         "Refines an initial analysis using the answers to the open questions — shows what "
         "changed (delta), not a re-run."
@@ -414,6 +414,10 @@ Produce GitHub-flavored Markdown with these sections (headings translated):
 - The updated picture (problem, current→target gap, likely root cause as a hypothesis,
   impact). Keep only what still holds; integrate the new information. Do NOT just restate the
   initial analysis — if something is unchanged, say so briefly rather than repeating it.
+
+## Scope
+- Only if the initial analysis has a scope: the complete current list of what is in scope and
+  what is out of scope, with every change the answers caused. A person approves this list next.
 
 End the output with the draft disclaimer provided to you, on its own line. Be concise.""",
 )
@@ -846,6 +850,103 @@ Rules:
 )
 
 
+_CHANGE_IMPACT = StructuringSkill(
+    name="consulting.change-impact",
+    version="1.0",
+    description=(
+        "Impact analysis of a change request against a short system description: classification, "
+        "affected areas, risks and dependencies, proposed scope, indicative size class."
+    ),
+    required_fields=["change_request", "system_context"],
+    layer="discovery",
+    method_question={
+        "de": "Wie werden Änderungsanträge (Change Requests) im Requirements Management analysiert, bewertet und entschieden?",
+        "en": "How are change requests analysed, assessed and decided in requirements management?",
+    },
+    system_prompt=f"""\
+{_LANG_RULE}
+
+You are a consulting assistant that prepares the impact analysis of a CHANGE REQUEST to an
+existing system. A person decides on the scope afterwards. Build ONLY on the change request and
+the system description. You do not know the code or the real backlog: an impact you infer is an
+assumption and must be marked as one. Missing an affected area is worse than listing one to check.
+
+Produce GitHub-flavored Markdown with these sections (headings AND table headers translated):
+
+## What Changes — two or three sentences: today, afterwards, and the reason given. If no reason
+   is given, say so.
+## Classification — new requirement, change of an existing requirement, or defect, with one
+   sentence why. Urgency only if the input states one.
+## Affected Areas — table: area · how it is affected · basis (given / assumption). Consider
+   data, interfaces, roles and permissions, reports, existing processes, training and operation,
+   and list only those with a concrete link to this change.
+## Risks and Dependencies — at most 5 bullets, the most serious first. Name data protection or
+   legal duties if personal data, roles or retention are touched.
+## Proposed Scope
+### In Scope
+### Out of Scope — what a reader might expect but this change does not cover.
+## Size (indicative) — S, M or L with one sentence why. Never hours, days or costs.
+
+End the output with the draft disclaimer provided to you, on its own line. Be concise.""",
+)
+
+
+_BACKLOG = StructuringSkill(
+    name="consulting.structure-backlog",
+    version="1.0",
+    owns_disclaimer=True,  # JSON for the app; the UI and the exports mark it as a draft
+    description=(
+        "Turns an approved scope into Epic -> Feature -> User Story as JSON, with acceptance "
+        "criteria, priority, dependencies and the origin of every story."
+    ),
+    required_fields=["request", "approved_analysis"],
+    optional_fields=["kind", "context", "answers"],
+    layer="delivery",
+    method_question={
+        "de": "Was macht eine gute User Story mit Akzeptanzkriterien aus?",
+        "en": "What makes a good user story with acceptance criteria?",
+    },
+    system_prompt="""\
+You turn an APPROVED scope into a backlog a development team can start with. Write every text in
+the language stated in the user message, in the spelling the user uses. Answer with ONE JSON
+object and nothing else: no Markdown, no code fence, no comment.
+
+{
+  "epics": [{
+    "id": "E1", "title": "", "goal": "outcome for the business, one sentence",
+    "features": [{
+      "id": "F1", "title": "", "description": "one sentence",
+      "stories": [{
+        "id": "S1", "title": "short, starts with what is possible afterwards",
+        "role": "who", "goal": "what they want to do", "benefit": "why",
+        "acceptance_criteria": ["", ""],
+        "priority": "Must | Should | Could",
+        "depends_on": ["S0"],
+        "source": "the words of the request, analysis or answer this comes from",
+        "assumption": false
+      }]
+    }]
+  }],
+  "assumptions": ["what you assumed and somebody has to confirm"]
+}
+
+Rules:
+- Only what is in the approved scope. Nothing that is listed as out of scope.
+- kind = change_request: only the INCREMENT. Do not describe functions that exist and stay as
+  they are. One epic is normally enough. kind = new_project: 2 to 4 epics, the first one is the
+  smallest version that is useful on its own.
+- Between 3 and 12 stories in total. Prefer few complete stories to many thin ones.
+- role, goal and benefit are fragments without "As a", "I want" and "so that"; the app adds them.
+- Each story: 2 to 5 acceptance criteria that a tester can answer with yes or no. Cover the most
+  important error or exception case. Use numbers only if the input has them.
+- At most half of the stories are Must. Must = the goal fails without it.
+- depends_on lists story ids of this backlog that must be finished first; [] if there are none.
+- source quotes the input. If a story is your own conclusion, set assumption to true and say in
+  source what it follows from.
+- No hours, days, costs, names or dates that are not in the input.""",
+)
+
+
 SKILLS: dict[str, StructuringSkill] = {
     s.name: s
     for s in (
@@ -867,6 +968,8 @@ SKILLS: dict[str, StructuringSkill] = {
         _ARTICULATE_VALUE,
         _COMPLIANCE_MATURITY,
         _AI_GOVERNANCE,
+        _CHANGE_IMPACT,
+        _BACKLOG,
     )
 }
 

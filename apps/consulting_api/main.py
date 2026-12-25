@@ -14,6 +14,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import create_engine as _create_sync_engine
 
+from apps.consulting_api.api.case_routes import router as case_router
 from apps.consulting_api.api.consulting_routes import router as consulting_router
 from apps.consulting_api.api.engagement_routes import router as engagement_router
 from apps.consulting_api.api.routes import router
@@ -36,6 +37,7 @@ def _bootstrap_schema() -> None:
 
     # Engagement tables live in their own (confidential) DB — create them on its engine.
     try:
+        from apps.consulting_api.storage import case_models  # noqa: F401 — registers its table
         from apps.consulting_api.storage.engagement_db import ENGAGEMENT_DB_URL
         from apps.consulting_api.storage.engagement_models import Base as EngagementBase
 
@@ -100,13 +102,14 @@ _extra_origins = [o.strip() for o in os.environ.get("CONSULTING_CORS_ORIGINS", "
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"] if settings.is_development else [*_PRODUCTION_ORIGINS, *_extra_origins],
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
 )
 
 app.include_router(router, prefix="/api/v1")
 app.include_router(consulting_router, prefix="/api/v1/consulting")
 app.include_router(engagement_router, prefix="/api/v1/consulting/engagements")
+app.include_router(case_router, prefix="/api/v1/consulting/cases")
 
 
 @app.get("/health")

@@ -33,6 +33,8 @@ from apps.consulting_api.services.skills import DRAFT_DISCLAIMER, SKILLS, get_sk
 
 APP_NAME = "consulting"
 
+_JSON_MAX_TOKENS = 8000
+
 LANGUAGE_NAMES = {"de": "German", "en": "English"}
 
 _NOTHING_FOUND = {
@@ -262,6 +264,18 @@ spaces. If the problem implies no technical/software solution at all, output not
             for s in sorted(SKILLS.values(), key=lambda s: s.name)
         ]
         return SkillsResponse(skill_count=len(skills), skills=skills)
+
+    async def structure_json(self, skill_name: str, inputs: dict[str, str], lang: str) -> str:
+        """Invoke a skill whose output is JSON for the app: no retrieval, no disclaimer, and more
+        room than a text artifact, because JSON that is cut off is lost completely."""
+        skill = get_skill(skill_name)
+        input_block = "\n\n".join(f"## {k}\n{v}" for k, v in inputs.items() if v.strip())
+        response = await get_llm_provider().complete(
+            [Message(role="user", content=f"Write all texts in {LANGUAGE_NAMES[lang]}.\n\n{input_block}")],
+            system_prompt=skill.system_prompt,
+            max_tokens=_JSON_MAX_TOKENS,
+        )
+        return response.content
 
     async def structure_artifact(self, request: StructureRequest) -> StructureResponse:
         """Invoke a named structuring skill on the user's input, grounded in frameworks."""
