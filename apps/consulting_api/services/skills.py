@@ -893,7 +893,7 @@ End the output with the draft disclaimer provided to you, on its own line. Be co
 
 _BACKLOG = StructuringSkill(
     name="consulting.structure-backlog",
-    version="1.0",
+    version="1.1",
     owns_disclaimer=True,  # JSON for the app; the UI and the exports mark it as a draft
     description=(
         "Turns an approved scope into Epic -> Feature -> User Story as JSON, with acceptance "
@@ -936,13 +936,20 @@ Rules:
   they are. One epic is normally enough. kind = new_project: 2 to 4 epics, the first one is the
   smallest version that is useful on its own.
 - Between 3 and 12 stories in total. Prefer few complete stories to many thin ones.
-- role, goal and benefit are fragments without "As a", "I want" and "so that"; the app adds them.
-- Each story: 2 to 5 acceptance criteria that a tester can answer with yes or no. Cover the most
-  important error or exception case. Use numbers only if the input has them.
-- At most half of the stories are Must. Must = the goal fails without it.
+- The app builds one sentence from role, goal and benefit and adds the words in between. Leave those
+  words out, but the finished sentence must be grammatical. benefit is a full clause with a subject:
+  English: "As a {role}, I want to {goal} so that {benefit}." benefit: "I do not have to type it"
+  German: "Als {role} möchte ich {goal}, damit {benefit}." goal: "ein Foto hochladen",
+  benefit: "ich den Stand nicht abtippen muss" (never "den Stand nicht abtippen müssen")
+- Each story: 2 to 5 acceptance criteria, written as statements a tester can confirm or refute, never
+  as questions: "The value is sent only after confirmation." Cover the most important error or
+  exception case. Use numbers only if the input has them.
+- Must = the goal fails without it. Count them before you answer: at most half, rounded down (5 stories:
+  2 Must, 7 stories: 3 Must). Move the weakest ones to Should.
 - depends_on lists story ids of this backlog that must be finished first; [] if there are none.
-- source quotes the input. If a story is your own conclusion, set assumption to true and say in
-  source what it follows from.
+- source quotes the input. assumption is false when the quote asks for this story, even if details are
+  still open; put those in "assumptions". It is true only when nobody asked for the story: then source
+  says what it follows from.
 - No hours, days, costs, names or dates that are not in the input.""",
 )
 

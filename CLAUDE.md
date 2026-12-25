@@ -367,7 +367,7 @@ a taxonomy for the UI/workflow, not separate systems.
 | `consulting.relevant-knowledge` | v1.1 | analysis | Formats already-retrieved internal knowledge (prior skills, `app_name="skills"`) as **cited references that may be relevant** — connects existing knowledge, never invents it; references, not recommendations |
 | `compliance.assess-maturity` | v1.0 | analysis | Assess AI project compliance maturity (NIST AI RMF / GDPR-DSG / AWS WA Security) → prioritised gap analysis + recommended artifacts. First skill in the `compliance.` namespace; an assist for a qualified advisor, not a legal determination |
 | `consulting.assess-ai-governance` | v1.0 | analysis | Governance readiness for a planned AI system: EU AI Act risk class + NIST AI RMF (GOVERN/MAP/MEASURE/MANAGE) gaps + artifacts. Organisational structures/accountability — a gap analysis, not certification (technical controls → `compliance.assess-maturity`) |
-| `consulting.structure-backlog` | v1.0 | delivery | Approved scope → epics, features, stories as JSON, validated by `backlog.py` |
+| `consulting.structure-backlog` | v1.1 | delivery | Approved scope → epics, features, stories as JSON, validated by `backlog.py` |
 | `consulting.structure-roadmap` | v1.2 | delivery | Now/Next/Later roadmap + agile backlog (Epic → Feature → User Story) |
 | `consulting.articulate-value` | v1.0 | delivery | Translate a technical initiative into an executive value narrative: transformation story, KPI mapping, stakeholder benefits, headline value statement — never invents figures |
 

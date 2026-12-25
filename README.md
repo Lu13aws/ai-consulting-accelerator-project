@@ -665,8 +665,10 @@ compliance posture documented; 72 tests green.
   GitHub or Jira. New skills `change-impact` and `structure-backlog`, `refine-analysis` v1.1 with a scope
   section, UI rebuilt in German in the brand of bridging-data.com.
 - **Trade-off:** the old tools stay in the API until the new flow has proven itself, then they can go.
-- **Not yet tested:** handover against a real GitHub repository and a real Jira site (tests use a fake
-  server), and the new prompts with the live model (`Quality check` workflow after the deploy).
+- **First live run:** both invented cases reached an approved backlog, no step took longer than 12 s. The
+  stories read badly in German («damit den Stand nicht eintippen müssen»), criteria were questions and more
+  than half were Must. `structure-backlog` v1.1 addresses this, the quality check now looks for it.
+- **Not yet tested:** handover against a real GitHub repository and a real Jira site.
 
 ---
 
