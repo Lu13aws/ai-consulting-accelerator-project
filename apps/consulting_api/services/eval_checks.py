@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass
 
 from apps.consulting_api.services.consulting_service import _detect_language
+from apps.consulting_api.services.raci import raci_problems
 from apps.consulting_api.services.skills import DRAFT_DISCLAIMER
 
 
@@ -119,25 +120,12 @@ def check_confidence(artifact: str, required: bool) -> CheckResult:
     return CheckResult("confidence", ok, "present" if ok else f"label={has_label} level={has_level}")
 
 
-def _table_rows(lines: list[str]) -> list[list[str]]:
-    return [[c.strip(" *") for c in ln.strip().strip("|").split("|")] for ln in lines]
-
-
 def check_raci(artifact: str) -> CheckResult:
     """Every RACI activity has someone who does it (R) and exactly one who answers for it (A)."""
-    tables = re.findall(r"(?:^\|.*\|[ \t]*(?:\n|$))+", artifact, re.MULTILINE)
-    for table in tables:
-        header, *rows = _table_rows([ln for ln in table.splitlines() if set(ln) - set("|-: ")])
-        cells = [c for row in rows for c in row[1:]]
-        if not cells or not all(re.fullmatch(r"([RACI](\s*/\s*[RACI])*|[-–—]?)", c) for c in cells):
-            continue
-        problems = []
-        for i, activity in enumerate(header[1:], start=1):
-            roles = [role for row in rows if i < len(row) for role in re.split(r"\s*/\s*", row[i])]
-            if "R" not in roles or roles.count("A") != 1:
-                problems.append(f"{activity}: {roles.count('R')} R, {roles.count('A')} A")
-        return CheckResult("raci", not problems, "; ".join(problems) or f"{len(header) - 1} activities")
-    return CheckResult("raci", False, "no RACI table found")
+    problems = raci_problems(artifact)
+    if problems is None:
+        return CheckResult("raci", False, "no RACI table found")
+    return CheckResult("raci", not problems, "; ".join(problems) or "one A and an R per activity")
 
 
 def check_must_share(artifact: str, limit: float = 0.5) -> CheckResult:
