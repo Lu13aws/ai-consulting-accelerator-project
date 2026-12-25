@@ -667,7 +667,8 @@ compliance posture documented; 72 tests green.
 - **Trade-off:** the old tools stay in the API until the new flow has proven itself, then they can go.
 - **First live run:** both invented cases reached an approved backlog, no step took longer than 12 s. The
   stories read badly in German («damit den Stand nicht eintippen müssen»), criteria were questions and more
-  than half were Must. `structure-backlog` v1.1 addresses this, the quality check now looks for it.
+  than half were Must. `structure-backlog` v1.1 fixed this in the second run, the quality check now looks for it.
+  That run cited no handbook, so `refine-analysis` v1.2 has a section that names how to confirm open points.
 - **Not yet tested:** handover against a real GitHub repository and a real Jira site.
 
 ---

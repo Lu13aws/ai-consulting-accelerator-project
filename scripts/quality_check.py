@@ -112,12 +112,14 @@ def backlog_checks(case: dict, report: str) -> list[CheckResult]:
     questions = [c for s in stories for c in s.acceptance_criteria if c.endswith("?")]
     # Finds «damit den Stand nicht abtippen müssen». A rough test: a clause that starts with an object.
     infinitives = [s.benefit for s in stories if re.match(r"(den|einen|dem|die vorgegebene)\b", s.benefit)]
+    articles = [s.role for s in stories if re.match(r"(ein|eine|der|die|das)\b", s.role)]
     assumed = [s.id for s in stories if s.assumption]
     return [
         check_language(report, "de"),
         check_method_sources(report, minimum=1),
         CheckResult("criteria", not questions, f"{len(questions)} acceptance criteria are questions"),
         CheckResult("story_sentence", not infinitives, f"benefit is no full clause: {infinitives or 'none'}"),
+        CheckResult("role", not articles, f"role with an article: {articles or 'none'}"),
         CheckResult("assumptions", 2 * len(assumed) <= len(stories), f"marked as assumption: {assumed or 'none'}"),
         CheckResult("ready", not case["findings"], f"{len(stories)} stories, open: {case['findings'] or 'none'}"),
         CheckResult("story_count", 3 <= len(stories) <= 12, f"{len(stories)} stories, 3 to 12 expected"),

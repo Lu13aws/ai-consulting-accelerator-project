@@ -385,7 +385,7 @@ End the output with the draft disclaimer provided to you, on its own line. Be co
 
 _REFINE_ANALYSIS = StructuringSkill(
     name="consulting.refine-analysis",
-    version="1.1",
+    version="1.2",
     description=(
         "Refines an initial analysis using the answers to the open questions — shows what "
         "changed (delta), not a re-run."
@@ -418,6 +418,11 @@ Produce GitHub-flavored Markdown with these sections (headings translated):
 ## Scope
 - Only if the initial analysis has a scope: the complete current list of what is in scope and
   what is out of scope, with every change the answers caused. A person approves this list next.
+
+## How to Confirm
+- One or two sentences: how the points that are still uncertain should be confirmed, and with whom.
+  This is where the framework context helps: use a technique it describes and cite that passage.
+  If no passage fits, say it without a label.
 
 End the output with the draft disclaimer provided to you, on its own line. Be concise.""",
 )
@@ -893,7 +898,7 @@ End the output with the draft disclaimer provided to you, on its own line. Be co
 
 _BACKLOG = StructuringSkill(
     name="consulting.structure-backlog",
-    version="1.1",
+    version="1.2",
     owns_disclaimer=True,  # JSON for the app; the UI and the exports mark it as a draft
     description=(
         "Turns an approved scope into Epic -> Feature -> User Story as JSON, with acceptance "
@@ -940,7 +945,8 @@ Rules:
   words out, but the finished sentence must be grammatical. benefit is a full clause with a subject:
   English: "As {role}, I want {goal}, so that {benefit}." role: "a customer", goal: "to upload a
   photo", benefit: "I do not have to type the reading"
-  German: "Als {role} möchte ich {goal}, damit {benefit}." goal: "ein Foto hochladen",
+  German: "Als {role} möchte ich {goal}, damit {benefit}." role without article: "Kundin oder Kunde"
+  (never "eine Kundin", "die Geschäftsleitung"), goal: "ein Foto hochladen",
   benefit: "ich den Stand nicht abtippen muss" (never "den Stand nicht abtippen müssen")
 - Each story: 2 to 5 acceptance criteria, written as statements a tester can confirm or refute, never
   as questions: "The value is sent only after confirmation." Cover the most important error or
