@@ -17,9 +17,18 @@ from apps.consulting_api.services.backlog import (
     check_ready,
     compare,
     parse_backlog,
+    tickets,
 )
 from apps.consulting_api.services.case_service import CaseService, WrongStep, case_report
-from apps.consulting_api.services.handover import GitHubTarget, JiraTarget, hand_over
+from apps.consulting_api.services.handover import (
+    GitHubTarget,
+    HandoverError,
+    JiraTarget,
+    OpenTicket,
+    hand_over,
+    open_tickets,
+)
+from apps.consulting_api.services.ticket_match import read_matches
 from apps.consulting_api.storage.case_models import Case
 from apps.consulting_api.storage.engagement_db import get_engagement_session
 from fastapi.testclient import TestClient
@@ -117,6 +126,7 @@ class FakeGitHub:
     def __init__(self, fail_at: int | None = None) -> None:
         self.issues: list[dict] = []
         self.links: list[tuple[str, int]] = []
+        self.comments: list[tuple[str, str]] = []
         self.calls = 0
         self.fail_at = fail_at
 
@@ -128,6 +138,9 @@ class FakeGitHub:
         body = json.loads(request.content)
         if request.url.path.endswith("/sub_issues"):
             self.links.append((request.url.path.split("/")[-2], body["sub_issue_id"]))
+            return httpx.Response(201, json={})
+        if request.url.path.endswith("/comments"):
+            self.comments.append((request.url.path.split("/")[-2], body["body"]))
             return httpx.Response(201, json={})
         self.issues.append(body)
         n = len(self.issues)
@@ -216,6 +229,127 @@ def test_jira_accepts_only_jira_cloud_addresses(site):
         JiraTarget(target="jira", site=site, project="CR", email="a@b.ch", token="x")
 
 
+# ── Comparison with open tickets ─────────────────────────────────────────────
+
+
+def _open(number: int, title: str, level: str | None = "story") -> OpenTicket:
+    return OpenTicket(
+        key=f"#{number}", url=f"https://github.com/i/{number}", title=title, level=level,
+        number=number, issue_id=100 + number,
+    )
+
+
+def _pairs(*pairs: tuple) -> str:
+    return json.dumps({"matches": [dict(zip(("id", "ticket", "relation", "reason"), p, strict=False)) for p in pairs]})
+
+
+async def test_github_reads_open_issues_page_by_page():
+    pages = []
+
+    def api(request: httpx.Request) -> httpx.Response:
+        page = int(request.url.params["page"])
+        pages.append(page)
+        assert request.method == "GET" and request.url.params["state"] == "open"
+        issues = [
+            {"number": page * 1000 + n, "id": n, "html_url": "u", "title": "T", "body": None, "labels": [{"name": "Story"}]}
+            for n in range(100 if page == 1 else 1)
+        ]
+        if page == 2:
+            issues.append(issues[0] | {"pull_request": {}})
+        return httpx.Response(200, json=issues)
+
+    found, more = await open_tickets(GITHUB, transport=httpx.MockTransport(api))
+    assert pages == [1, 2] and len(found) == 101 and not more
+    assert found[0].level == "story" and found[0].excerpt == ""
+
+
+async def test_reading_stops_at_the_limit_and_says_so():
+    issue = {"number": 1, "id": 1, "html_url": "u", "title": "T", "body": "B", "labels": []}
+    api = httpx.MockTransport(lambda _: httpx.Response(200, json=[issue] * 100))
+    found, more = await open_tickets(GITHUB, transport=api)
+    assert len(found) == 300 and more and found[0].level is None
+
+
+async def test_reading_explains_a_refusal():
+    with pytest.raises(HandoverError, match="Zugangsdaten"):
+        await open_tickets(GITHUB, transport=httpx.MockTransport(lambda _: httpx.Response(401)))
+
+
+async def test_jira_reads_open_issues_without_subtasks():
+    text = {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Als Kundin"}]}]}
+
+    def issue(key: str, **type_: object) -> dict:
+        return {"key": key, "fields": {"summary": "T", "description": text, "issuetype": type_}}
+
+    def api(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["jql"].startswith('project = "CR" AND statusCategory != Done')
+        if "nextPageToken" not in request.url.params:
+            return httpx.Response(200, json={"issues": [issue("CR-1", hierarchyLevel=1)], "nextPageToken": "n"})
+        return httpx.Response(200, json={"issues": [
+            issue("CR-2", hierarchyLevel=0), issue("CR-3", subtask=True, hierarchyLevel=-1),
+        ]})
+
+    found, more = await open_tickets(JIRA, transport=httpx.MockTransport(api))
+    assert [(t.key, t.level, t.excerpt) for t in found] == [("CR-1", "epic", "Als Kundin"), ("CR-2", "story", "Als Kundin")]
+    assert not more
+
+
+def test_matches_accept_only_pairs_that_can_exist():
+    new = tickets(BACKLOG, "de")
+    existing = [_open(1, "Upload", "epic"), _open(2, "Anderes"), _open(3, "Ohne Label", None)]
+    answer = _pairs(
+        ("S1", "#2", "similar", "PDF fehlt"), ("S1", "#3", "same"),  # the closer one wins
+        ("S2", "#99", "same"), ("S9", "#2", "same"), ("S2", "#1", "same"), ("S2", "#2", "equal"),
+    )
+    matches = read_matches(f"```json\n{answer}\n```", new, existing)
+    assert {i: (m.ticket.key, m.relation) for i, m in matches.items()} == {
+        "S1": ("#3", "same"),
+        "E1": ("#1", "similar"),  # missed by the model, found by its title
+    }
+
+
+@pytest.mark.parametrize("answer", ["", "nichts", '{"matches": 1}', '{"matches": [', "{}"])
+def test_matches_refuse_unusable_output(answer):
+    with pytest.raises(ValueError):
+        read_matches(answer, tickets(BACKLOG, "de"), [_open(1, "T")])
+
+
+def _checked(choices: dict, *found: tuple[str, OpenTicket]) -> dict:
+    matches = {i: {"relation": "similar", "ticket": t.model_dump(), "reason": ""} for i, t in found}
+    return {"destination": "me/demo", "items": {}, "check": {"matches": matches}, "choices": choices}
+
+
+async def test_github_uses_and_extends_open_issues():
+    api = FakeGitHub()
+    record = _checked(
+        {"E1": "use", "F1": "create", "S1": "extend", "S2": "create"},
+        ("E1", _open(50, "Upload", "epic")), ("F1", _open(51, "F", "feature")),
+        ("S1", _open(52, "Hochladen")), ("S2", _open(53, "S")),
+    )
+    record = await hand_over(GITHUB, BACKLOG, "de", record, transport=httpx.MockTransport(api))
+    assert record["done"]
+    assert [i["title"] for i in api.issues] == ["Dokument Upload", "Story S2"]
+    assert api.links == [("50", 101), ("1", 102)]  # the new feature under the open epic, S1 stays where it is
+    assert [n for n, _ in api.comments] == ["52"] and "**Ergänzung: Story S1**" in api.comments[0][1]
+    assert record["items"]["E1"]["reused"] == "use" and record["items"]["S1"]["key"] == "#52"
+
+
+async def test_jira_uses_and_extends_open_issues():
+    sent = []
+
+    def api(request: httpx.Request) -> httpx.Response:
+        sent.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(201, json={"key": "CR-9"})
+
+    epic = _open(1, "Upload", "epic").model_copy(update={"key": "CR-1"})
+    story = _open(2, "S").model_copy(update={"key": "CR-2"})
+    record = _checked({"E1": "use", "S1": "extend"}, ("E1", epic), ("S1", story)) | {"destination": JIRA.destination}
+    record = await hand_over(JIRA, BACKLOG, "de", record, transport=httpx.MockTransport(api))
+    assert record["done"]
+    assert [path for path, _ in sent] == ["/rest/api/3/issue/CR-2/comment", "/rest/api/3/issue"]
+    assert sent[0][1]["body"]["type"] == "doc" and sent[1][1]["fields"]["parent"] == {"key": "CR-1"}
+
+
 # ── Flow ─────────────────────────────────────────────────────────────────────
 
 
@@ -287,6 +421,44 @@ async def test_flow_needs_both_approvals(flow):
     report = case_report(case)
     assert "## Backlog" in report and "##### Story S1: Story S1" in report
     assert "geprüft und freigegeben" in report
+
+
+async def test_handover_needs_a_comparison_and_a_decision_for_every_match(flow, monkeypatch):
+    service = flow.service
+    case = await service.create("change_request", "Upload", "Dokumente hochladen", "Portal")
+    await service.approve_scope(case.id)
+    await service.approve_backlog(case.id)
+    with pytest.raises(WrongStep, match="abgleichen"):
+        await service.hand_over(case.id, GITHUB)
+
+    async def fake_open(target):
+        return [_open(7, "Hochladen")], False
+
+    async def fake_match(self, skill, inputs, lang):
+        assert skill == "consulting.match-tickets" and "#7" in inputs["open_tickets"]
+        return _pairs(("S1", "#7", "same", "Gleich"))
+
+    api, real = FakeGitHub(), case_service.hand_over
+    monkeypatch.setattr(case_service, "open_tickets", fake_open)
+    monkeypatch.setattr(case_service.ConsultingService, "structure_json", fake_match)
+    monkeypatch.setattr(
+        case_service, "hand_over", lambda *args: real(*args, transport=httpx.MockTransport(api))
+    )
+    await service.compare_tickets(case.id, GITHUB)
+    assert case.handover["github"]["check"]["matches"]["S1"]["relation"] == "same"
+    assert "secret" not in json.dumps(case.handover)
+    with pytest.raises(WrongStep, match="S1"):
+        await service.hand_over(case.id, GITHUB)
+    with pytest.raises(WrongStep, match="abgleichen"):  # compared with another repository
+        await service.hand_over(case.id, GITHUB.model_copy(update={"repository": "me/other"}))
+
+    await service.hand_over(case.id, GITHUB.model_copy(update={"choices": {"S1": "use"}}))
+    assert case.handover["github"]["done"] and len(api.issues) == 3
+
+    # Nothing is left to create, so the next comparison costs no model call.
+    monkeypatch.setattr(case_service.ConsultingService, "structure_json", None)
+    await service.compare_tickets(case.id, GITHUB)
+    assert case.handover["github"]["check"]["matches"] == {}
 
 
 async def test_new_project_starts_with_the_problem(flow):

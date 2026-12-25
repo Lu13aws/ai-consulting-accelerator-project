@@ -26,7 +26,7 @@ from apps.consulting_api.services.case_service import (
     WrongStep,
     case_report,
 )
-from apps.consulting_api.services.handover import Target
+from apps.consulting_api.services.handover import HandoverError, Target
 from apps.consulting_api.services.report_render import render_docx, render_pdf
 from apps.consulting_api.storage.case_models import Case
 from apps.consulting_api.storage.engagement_db import get_engagement_session
@@ -173,6 +173,19 @@ async def save_backlog(case_id: UUID, body: Backlog, service: CaseService = Depe
 async def approve_backlog(case_id: UUID, service: CaseService = Depends(_service)) -> CaseDetail:
     with _http_errors():
         return _detail(await service.approve_backlog(case_id))
+
+
+@router.post("/{case_id}/compare-tickets")
+async def compare_tickets(
+    case_id: UUID, target: Target = Body(), service: CaseService = Depends(_service)
+) -> CaseDetail:
+    with _http_errors():
+        try:
+            return _detail(await service.compare_tickets(case_id, target))
+        except HandoverError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        except ValueError as exc:  # unusable model output
+            raise HTTPException(502, "Der Abgleich kam unvollständig zurück. Bitte nochmals starten.") from exc
 
 
 @router.post("/{case_id}/handover")

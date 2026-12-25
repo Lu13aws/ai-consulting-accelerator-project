@@ -19,13 +19,15 @@ import sys
 import time
 
 import boto3
-from apps.consulting_api.services.backlog import Backlog, backlog_markdown
+from apps.consulting_api.services.backlog import Backlog, Ticket, backlog_markdown
 from apps.consulting_api.services.eval_checks import (
     CheckResult,
     check_language,
     check_method_sources,
     check_must_share,
 )
+from apps.consulting_api.services.handover import OpenTicket
+from apps.consulting_api.services.ticket_match import match_inputs, read_matches
 from botocore.config import Config
 
 REGION = "eu-central-1"
@@ -76,6 +78,29 @@ SINGLE_SKILL_CASES = [
      "A vendor offers an AI solution, but it is unclear where the data is processed."),
     ("de", "Rechnungen werden manuell erfasst, Fehler passieren oft. Kunden warten lange."),
 ]
+
+# Open tickets and new items on the same subject in different words, and two items nobody has yet.
+OPEN_TICKETS = [
+    ("#1", "epic", "Zählerstand per Foto melden", "Weniger falsche Werte bei der Herbstablesung."),
+    ("#3", "story", "Foto des Zählers im Portal hochladen", "Als Kundin oder Kunde möchte ich ein Foto meines Zählers "
+     "hochladen, damit ich den Stand nicht abtippen muss."),
+    ("#4", "story", "Erkannten Stand bestätigen oder korrigieren", "Als Kundin oder Kunde möchte ich den erkannten "
+     "Stand sehen und korrigieren, damit kein falscher Wert auf der Rechnung landet."),
+    ("#8", "story", "Fotos nach Ablauf löschen", "Als Datenschutzverantwortliche möchte ich Fotos nach einer festen "
+     "Frist löschen lassen, damit nur gespeichert ist, was wir brauchen."),
+]
+NEW_ITEMS = [
+    ("E1", "epic", "Zählerstand mit der Kamera erfassen", "Weniger Zahlendreher bei der Ablesung im Herbst."),
+    ("S1", "story", "Ein Bild für die Zählerstandsmeldung übermitteln", "Als Kundin möchte ich im Kundenportal ein "
+     "Bild des Zählers übermitteln, damit ich nichts von Hand eintippen muss."),
+    ("S2", "story", "Einen falsch gelesenen Zählerstand korrigieren", "Als Kundin möchte ich den gelesenen Wert "
+     "ändern, damit der richtige Stand gemeldet wird."),
+    ("S3", "story", "An die Ablesung erinnern", "Als Kundin möchte ich im Herbst eine Erinnerung per Mail erhalten, "
+     "damit ich die Meldung nicht vergesse."),
+    ("S4", "story", "Fotos nur dem Kundendienst zeigen", "Als Datenschutzverantwortlicher möchte ich den Zugriff auf "
+     "Fotos beschränken, damit Unbefugte sie nicht sehen."),
+]
+EXPECTED_MATCHES = {"E1": "#1", "S1": "#3", "S2": "#4"}
 
 
 class LiveApi:
@@ -163,6 +188,23 @@ def single_skill_checks(api: LiveApi) -> list[CheckResult]:
     return results
 
 
+def match_checks(api: LiveApi) -> list[CheckResult]:
+    new = [Ticket(id=i, level=level, parent=None, title=title, intro=text) for i, level, title, text in NEW_ITEMS]
+    existing = [OpenTicket(key=k, url="", level=level, title=t, excerpt=text) for k, level, t, text in OPEN_TICKETS]
+    body = {"skill": "consulting.match-tickets", "inputs": match_inputs(new, existing), "top_k": 0}
+    answer = json.loads(api.call("POST", "/api/v1/consulting/run", body))["artifact"]
+    found = read_matches(answer, new, existing)
+    for item, match in found.items():
+        print(f"match {item} -> {match.ticket.key} {match.relation}: {match.reason}")
+    pairs = {item: match.ticket.key for item, match in found.items()}
+    missed = [i for i, key in EXPECTED_MATCHES.items() if pairs.get(i) != key]
+    wrong = sorted(pairs.keys() - EXPECTED_MATCHES.keys())
+    return [
+        CheckResult("match_found", not missed, f"overlaps not found: {missed or 'none'}"),
+        CheckResult("match_false", not wrong, f"matched without an overlap: {wrong or 'none'}"),
+    ]
+
+
 def run_case(api: LiveApi, new_case: dict, answers: str, slow: list[str]) -> tuple[dict, str]:
     """From the request to the approved backlog, or as far as the Definition of Ready allows."""
 
@@ -201,6 +243,7 @@ def main() -> int:
         "change request": backlog_checks(change_case, change_report) + change_request_checks(change_case),
         "new project": backlog_checks(project_case, project_report) + project_checks(project_case),
         "single skills": single_skill_checks(api),
+        "open tickets": match_checks(api),
         "all": [CheckResult("duration", not slow, f"over {API_GATEWAY_LIMIT} s: {slow or 'none'}")],
     }
     for group, checks in groups.items():

@@ -20,6 +20,7 @@
 What makes it more than a prompt:
 
 - **The model never acts.** It returns drafts. Status changes, checks and tickets are plain, tested code.
+- **No silent duplicates.** Before the handover the model compares the backlog with the open tickets of the target. For every overlap the person decides: use the existing ticket, extend it with a comment, or create a new one.
 - **The handover can be repeated.** It records each created ticket, continues after an error or timeout and creates no ticket twice.
 - **Access keys are not stored.** The GitHub or Jira token comes with the request and is neither saved nor logged on the server.
 - **It measures itself.** After the approval the app shows the time from request to approval and how many drafted stories were kept unchanged.
@@ -60,6 +61,7 @@ ai-consulting-accelerator-project/
 │   │   │   ├── case_service.py     # the flow and its two approvals
 │   │   │   ├── backlog.py          # backlog model, Definition of Ready, tickets, exports (no LLM)
 │   │   │   ├── handover.py         # GitHub and Jira clients, resumable
+│   │   │   ├── ticket_match.py     # Overlaps with open tickets: model input, checked output
 │   │   │   ├── consulting_service.py  # query(), structure_artifact(), retrieve_knowledge(), derive_search_keywords()
 │   │   │   ├── skills.py           # named/versioned structuring skill registry (by layer)
 │   │   │   ├── patterns.py         # curated project-archetype catalog loader (Pattern Library)
@@ -155,7 +157,9 @@ POST /cases                        change-impact or structure-business-problem, 
 → POST /cases/{id}/approve-scope   approval 1, then structure-backlog (JSON, validated)
 → PUT  /cases/{id}/backlog         edits by the person, checked against the Definition of Ready
 → POST /cases/{id}/approve-backlog approval 2, refused while findings are open
-→ POST /cases/{id}/handover        GitHub or Jira, up to 18 s per call, continues where it stopped
+→ POST /cases/{id}/compare-tickets  reads up to 300 open tickets, then match-tickets proposes overlaps
+→ POST /cases/{id}/handover        GitHub or Jira, refused while an overlap is undecided; up to 18 s per call,
+                                   continues where it stopped
 → GET  /cases/{id}/export          csv | md | docx | pdf
 ```
 
@@ -202,7 +206,7 @@ Engagement "knowledge" step (consulting.relevant-knowledge):
 
 The UI shows one flow. Behind it, and through the API, each capability is a named, versioned **skill** (single-shot, grounded, cited, language-faithful).
 
-**20 skills** across three layers, invoked by name (not similarity):
+**21 skills** across three layers, invoked by name (not similarity):
 
 | Layer | Tool | Endpoint |
 |---|---|---|
@@ -672,6 +676,13 @@ compliance posture documented; 72 tests green.
 - **Handover:** the code created an invented backlog as 8 linked issues in a real private GitHub repository,
   continued after an interruption without duplicates, and a project board picked the issues up by label.
 - **Not yet tested:** handover to a real Jira site.
+
+**Comparison with open tickets**
+- **Why:** a second run of the same case created every ticket again. The app only knew its own case.
+- **What:** new skill `match-tickets`. The model proposes pairs, code accepts only pairs that can exist and
+  always reports an equal title, the server refuses a handover with an undecided overlap.
+- **Trade-off:** titles and the first 300 characters of open tickets go to the model provider. The person
+  sees this before the comparison. Closed tickets are not read, and only the 300 changed last.
 
 ---
 

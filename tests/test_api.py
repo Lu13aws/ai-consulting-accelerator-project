@@ -38,13 +38,14 @@ def test_list_skills_returns_all_skills(client):
     resp = client.get("/api/v1/skills")
     assert resp.status_code == 200
     body = resp.json()
-    assert body["skill_count"] == 20
+    assert body["skill_count"] == 21
     names = {s["name"] for s in body["skills"]}
     assert {
         "consulting.structure-business-problem",
         "consulting.structure-requirements",
         "consulting.analyze-stakeholders",
         "consulting.structure-roadmap",
+        "consulting.match-tickets",
         "consulting.identify-risks",
         "consulting.detect-assumptions",
         "consulting.open-questions",

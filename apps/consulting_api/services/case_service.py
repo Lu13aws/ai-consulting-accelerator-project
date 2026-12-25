@@ -6,7 +6,8 @@ One flow for change requests and new projects:
   approve_scope  HUMAN APPROVAL 1 -> backlog draft
   save_backlog   the person edits the draft
   approve_backlog HUMAN APPROVAL 2, only if every story meets the Definition of Ready
-  hand_over      tickets in GitHub or Jira
+  compare_tickets open tickets of the target system that already cover an item
+  hand_over      tickets in GitHub or Jira, after the person decided about every match
 
 Nothing moves on without the person: the model only ever produces drafts between two approvals.
 """
@@ -22,7 +23,9 @@ from apps.consulting_api.services.backlog import (
     Backlog,
     backlog_markdown,
     check_ready,
+    jira_items,
     parse_backlog,
+    tickets,
 )
 from apps.consulting_api.services.consulting_service import ConsultingService
 from apps.consulting_api.services.engagement_service import (
@@ -31,8 +34,14 @@ from apps.consulting_api.services.engagement_service import (
     run_skill_isolated,
     without_disclaimer,
 )
-from apps.consulting_api.services.handover import GitHubTarget, JiraTarget, hand_over
+from apps.consulting_api.services.handover import (
+    GitHubTarget,
+    JiraTarget,
+    hand_over,
+    open_tickets,
+)
 from apps.consulting_api.services.language import detect_language
+from apps.consulting_api.services.ticket_match import match_inputs, read_matches
 from apps.consulting_api.storage.case_models import Case
 
 
@@ -155,15 +164,59 @@ class CaseService:
         await self._session.flush()
         return case
 
-    async def hand_over(self, case_id: UUID, target: GitHubTarget | JiraTarget) -> Case:
+    async def _approved(self, case_id: UUID) -> Case:
         # Locked: a second click must wait and then find the tickets of the first one.
         case = await self._session.get(Case, case_id, with_for_update=True)
         if case is None:
             raise CaseNotFound
         if case.status != "approved":
             raise WrongStep("Das Backlog ist noch nicht freigegeben.")
+        return case
+
+    async def compare_tickets(self, case_id: UUID, target: GitHubTarget | JiraTarget) -> Case:
+        case = await self._approved(case_id)
+        record = case.handover.get(target.target)
+        if record is None or record["destination"] != target.destination:
+            record = {"destination": target.destination, "items": {}, "done": False}
+
+        existing, more = await open_tickets(target)
+        # Tickets of an interrupted handover are the case's own.
+        own = {item["key"] for item in record["items"].values()}
+        existing = [e for e in existing if e.key not in own]
+        backlog = Backlog.model_validate(case.backlog)
+        if isinstance(target, GitHubTarget):
+            planned = tickets(backlog, case.language)
+        else:
+            planned = [ticket for ticket, *_ in jira_items(backlog, case.language)]
+        new = [t for t in planned if t.id not in record["items"]]
+
+        matches = {}
+        if new and existing:
+            answer = await ConsultingService(self._session).structure_json(
+                "consulting.match-tickets", match_inputs(new, existing), case.language
+            )
+            matches = read_matches(answer, new, existing)
+        check = {
+            "at": datetime.now(UTC).isoformat(), "read": len(existing), "more": more,
+            "matches": {i: m.model_dump() for i, m in matches.items()},
+        }
+        record = {**record, "error": None, "check": check, "choices": {}}
+        case.handover = {**case.handover, target.target: record}
+        await self._session.flush()
+        return case
+
+    async def hand_over(self, case_id: UUID, target: GitHubTarget | JiraTarget) -> Case:
+        case = await self._approved(case_id)
+        record = case.handover.get(target.target)
+        # A handover that began before the comparison existed may still finish.
+        if record is None or record["destination"] != target.destination or not (record.get("check") or record["items"]):
+            raise WrongStep("Bitte zuerst mit den bestehenden Tickets abgleichen.")
+        choices = {**record.get("choices", {}), **target.choices}
+        undecided = (record.get("check") or {}).get("matches", {}).keys() - choices.keys() - record["items"].keys()
+        if undecided:
+            raise WrongStep(f"Noch zu entscheiden: {', '.join(sorted(undecided))}.")
         record = await hand_over(
-            target, Backlog.model_validate(case.backlog), case.language, case.handover.get(target.target)
+            target, Backlog.model_validate(case.backlog), case.language, {**record, "choices": choices}
         )
         case.handover = {**case.handover, target.target: record}
         await self._session.flush()
