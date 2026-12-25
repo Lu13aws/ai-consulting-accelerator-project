@@ -11,6 +11,7 @@ from apps.consulting_api.services.engagement_service import (
     with_sources,
 )
 from apps.consulting_api.services.eval_checks import check_must_share, check_raci
+from apps.consulting_api.services.raci import raci_problems, repair_raci
 from apps.consulting_api.services.skills import DRAFT_DISCLAIMER
 
 
@@ -98,3 +99,22 @@ def test_check_raci_finds_activities_nobody_does():
 def test_check_must_share():
     assert check_must_share("- Priorität: Must\n- **Priorität:** Should").passed
     assert not check_must_share("- Priorität: Must\n- Priority: Must\n- Priority: Could").passed
+
+
+def test_repair_raci_leaves_one_accountable_and_someone_who_does_it():
+    broken = (
+        "Text\n\n| Wer | Prüfen | Kosten | Entscheiden | Offen |\n|:---|:-:|:-:|:-:|:-:|\n"
+        "| Geschäftsleitung | A | A | A | C |\n| **Team** | A/R | A | I | R |\n\n"
+        "| Einfluss | Stufe |\n|---|---|\n| Team | hoch |\n"
+    )
+    fixed = repair_raci(broken)
+    assert "| Geschäftsleitung | A | A/R | A/R | C |" in fixed
+    assert "| **Team** | R | C | I | R |" in fixed
+    assert fixed.startswith("Text\n\n| Wer |") and fixed.endswith("| Team | hoch |\n")
+    # Nobody accountable: reported, not invented
+    assert raci_problems(fixed) == ["Offen: 1 R, 0 A"]
+
+
+def test_repair_raci_leaves_correct_and_other_tables_alone():
+    for text in (RACI.format(decide="A/R"), "| a | b |\n|---|---|\n| x | text |\n", "no table"):
+        assert repair_raci(text) == text

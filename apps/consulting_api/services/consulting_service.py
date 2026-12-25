@@ -26,6 +26,7 @@ from apps.consulting_api.api.schemas import (
     StructureRequest,
     StructureResponse,
 )
+from apps.consulting_api.services.raci import repair_raci
 from apps.consulting_api.services.skills import DRAFT_DISCLAIMER, SKILLS, get_skill
 
 APP_NAME = "consulting"
@@ -334,6 +335,8 @@ spaces. If the problem implies no technical/software solution at all, output not
         # 5. Guarantee a draft disclaimer is present (CLAUDE.md: always mark as draft). Skills that
         # define their own closing disclaimer are trusted to emit it — don't stack the shared one.
         artifact = llm_response.content
+        if skill.name == "consulting.analyze-stakeholders":
+            artifact = repair_raci(artifact)
         if not skill.owns_disclaimer and DRAFT_DISCLAIMER not in artifact:
             artifact = f"{artifact.rstrip()}\n\n{DRAFT_DISCLAIMER}"
 
