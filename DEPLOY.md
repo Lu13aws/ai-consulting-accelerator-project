@@ -146,6 +146,30 @@ distribution to redeploy before HTTPS serves.
 
 ---
 
+## Deploy without the laptop (GitHub Actions)
+
+For code changes on an existing deployment. No AWS keys are stored; GitHub gets temporary credentials
+through OIDC, for runs on `main` only.
+
+**One-time setup**, in AWS CloudShell with an admin login (region `eu-central-1`):
+```bash
+curl -fsSO https://raw.githubusercontent.com/Lu13aws/ai-consulting-accelerator-project/main/scripts/setup_github_oidc.py
+python3 setup_github_oidc.py --dry-run   # shows the policies, changes nothing
+python3 setup_github_oidc.py
+```
+Save the printed role ARN as repository secret `AWS_DEPLOY_ROLE_ARN`. The script also lets the Lambda's own
+role read `ai-platform/app-secrets`: `aiplatform` loads that secret on every cold start, so an image built from
+the current platform code does not start without it.
+
+**Deploy:** GitHub > Actions > *Deploy API* or *Deploy UI* > Run workflow. *Deploy API* asks one framework
+question after the update and puts the previous image back if that fails.
+
+**Still laptop only:** env vars, timeout and memory (`scripts/deploy.py`), and the ingest actions of step 3.
+Images from GitHub contain no framework PDFs and no toolkit skills; the content already in the database is
+not affected.
+
+---
+
 ## Verify
 
 - `curl https://<api>/health` → ok; unauth `POST …/query` → `401`.
