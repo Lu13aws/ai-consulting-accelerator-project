@@ -12,7 +12,7 @@ type FieldName = "repository" | "site" | "project" | "email" | "token";
 const FIELDS: { [S in System]: { name: FieldName; label: string; placeholder?: string; pattern?: string; title?: string }[] } = {
   github: [
     { name: "repository", label: "Repository", placeholder: "konto/repository", pattern: "[A-Za-z0-9\\-]+/[A-Za-z0-9._\\-]+", title: "Konto und Name, zum Beispiel konto/repository" },
-    { name: "token", label: "Zugriffsschlüssel" },
+    { name: "token", label: "Zugriffsschlüssel", placeholder: "github_pat_…", pattern: "(github_pat_|ghp_).+", title: "Der Schlüssel beginnt mit github_pat_" },
   ],
   jira: [
     { name: "site", label: "Adresse", placeholder: "firma.atlassian.net", pattern: "[a-z0-9][a-z0-9\\-]*\\.atlassian\\.net", title: "Ohne https://, zum Beispiel firma.atlassian.net" },
@@ -103,12 +103,14 @@ function HandoverForm({ system, item, onChange }: { system: System } & StepProps
             <input
               id={name}
               required
-              type={name === "token" ? "password" : name === "email" ? "email" : "text"}
+              // Not type="password": browsers then fill in the saved login of this app, whatever autoComplete says.
+              type={name === "email" ? "email" : "text"}
               autoComplete="off"
+              spellCheck={false}
               value={values[name] ?? ""}
               onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value.trim() }))}
               disabled={busy}
-              className="field"
+              className={name === "token" ? "field masked" : "field"}
               {...rules}
             />
           </div>
