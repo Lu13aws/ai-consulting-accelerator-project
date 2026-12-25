@@ -1,0 +1,90 @@
+name: Deploy UI
+
+# Manual only: Actions > Deploy UI > Run workflow. Builds the static export and publishes it
+# to consulting.bridging-data.com.
+#
+# AWS access via OIDC (scripts/setup_github_oidc.py): no stored keys, main only.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for AWS
+
+concurrency:
+  group: deploy-ui
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-central-1
+  API_NAME: ai-consulting-api
+  BUCKET: ai-consulting-ui
+  DOMAIN: consulting.bridging-data.com
+
+defaults:
+  run:
+    working-directory: apps/consulting_ui
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/consulting_ui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: AWS credentials (OIDC, no stored keys)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      # API endpoint and client id end up in the public JavaScript anyway. Without the client id
+      # the UI would build without a login, so stop if either is missing.
+      - name: Read build settings from API Gateway
+        run: |
+          set -euo pipefail
+          read -r API_ID API_URL < <(aws apigatewayv2 get-apis --output text \
+            --query "Items[?Name=='$API_NAME'].[ApiId,ApiEndpoint]")
+          CLIENT_ID=$(aws apigatewayv2 get-authorizers --api-id "$API_ID" --output text \
+            --query "Items[?Name=='cognito-jwt'].JwtConfiguration.Audience[0]")
+          [[ "$API_URL" == https://* && -n "$CLIENT_ID" && "$CLIENT_ID" != None ]] \
+            || { echo "::error::API endpoint or Cognito client id not found"; exit 1; }
+          {
+            echo "NEXT_PUBLIC_API_URL=$API_URL"
+            echo "NEXT_PUBLIC_CONSULTING_COGNITO_REGION=$AWS_REGION"
+            echo "NEXT_PUBLIC_CONSULTING_COGNITO_CLIENT_ID=$CLIENT_ID"
+          } >> "$GITHUB_ENV"
+
+      - name: Build
+        run: npm run build
+
+      # Files with a hash in their name first, then the pages that refer to them.
+      - name: Upload to S3
+        run: |
+          set -euo pipefail
+          aws s3 sync out/_next/static/ "s3://$BUCKET/_next/static/" --only-show-errors \
+            --cache-control "public, max-age=31536000, immutable"
+          aws s3 sync out/ "s3://$BUCKET/" --only-show-errors --delete \
+            --exclude "_next/static/*" --cache-control "no-cache"
+
+      - name: Invalidate CloudFront
+        run: |
+          set -euo pipefail
+          DIST_ID=$(aws cloudfront list-distributions --output text \
+            --query "DistributionList.Items[?Aliases.Items && contains(Aliases.Items, '$DOMAIN')].Id")
+          aws cloudfront create-invalidation --distribution-id "$DIST_ID" --paths "/*" > /dev/null
+
+      - name: Check the live page
+        run: curl -fsS --retry 3 -o /dev/null -w "HTTP %{http_code}\n" "https://$DOMAIN/login/"
