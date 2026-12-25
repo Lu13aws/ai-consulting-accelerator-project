@@ -8,7 +8,7 @@ so no login is needed; the caller needs lambda:InvokeFunction.
 
     uv run python scripts/smoke_test_lambda.py
 
-Prints only pass/fail: this repository is public, and so are its workflow logs.
+Prints only pass/fail and the HTTP status: this repository is public, and so are its workflow logs.
 """
 
 import json
@@ -66,8 +66,10 @@ def main() -> int:
     ]
     for name, payload, passed in checks:
         resp = client.invoke(FunctionName=FUNCTION_NAME, Payload=json.dumps(payload).encode())
-        ok = "FunctionError" not in resp and passed(json.loads(resp["Payload"].read()))
-        print(f"{name}: {'ok' if ok else 'FAILED (details in CloudWatch)'}")
+        result = json.loads(resp["Payload"].read())
+        ok = "FunctionError" not in resp and passed(result)
+        reason = resp.get("FunctionError") or f"HTTP {result.get('statusCode', '-')}"
+        print(f"{name}: {'ok' if ok else f'FAILED ({reason}, details in CloudWatch)'}")
         if not ok:
             return 1
     return 0
