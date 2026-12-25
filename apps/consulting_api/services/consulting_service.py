@@ -11,6 +11,7 @@ Scoped to app_name="consulting".
 from aiplatform.llm import Message, get_llm_provider
 from aiplatform.retrieval.embedder import Embedder
 from aiplatform.retrieval.vector_store import SearchResult, VectorStore
+from aiplatform.settings import settings
 from aiplatform.storage.models import Chunk, Document
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,26 +27,31 @@ from apps.consulting_api.api.schemas import (
     StructureRequest,
     StructureResponse,
 )
+from apps.consulting_api.services.language import detect_language
 from apps.consulting_api.services.raci import repair_raci
 from apps.consulting_api.services.skills import DRAFT_DISCLAIMER, SKILLS, get_skill
 
 APP_NAME = "consulting"
 
-_DE_STOPWORDS = (" der ", " die ", " das ", " und ", " für ", " mit ", " nicht ",
-                 " eine ", " einen ", " ich ", " wir ", " soll ", " muss ", " möchte ",
-                 " sich ", " auf ", " von ", " den ", " dem ")
-_EN_STOPWORDS = (" the ", " and ", " for ", " with ", " not ", " a ", " an ", " to ",
-                 " should ", " must ", " we ", " users ", " of ", " on ", " want ")
+LANGUAGE_NAMES = {"de": "German", "en": "English"}
 
+_NOTHING_FOUND = {
+    "de": "In den erfassten Frameworks habe ich dazu nichts Passendes gefunden. Formuliere die Frage "
+    "anders oder prüfe, ob das betreffende Framework geladen ist.",
+    "en": "I could not find relevant information in the indexed frameworks to answer this question. "
+    "Try rephrasing, or confirm that the relevant framework has been ingested.",
+}
 
-def _detect_language(text: str) -> str:
-    """Lightweight DE/EN detection for structuring inputs (umlauts + stopwords)."""
-    t = f" {text.lower()} "
-    if any(ch in t for ch in "äöüß"):
-        return "de"
-    de = sum(t.count(w) for w in _DE_STOPWORDS)
-    en = sum(t.count(w) for w in _EN_STOPWORDS)
-    return "de" if de > en else "en"
+_CITATION_RULE = (
+    "Where you apply a method, term or criterion described in the framework context, cite it with its "
+    "[1], [2], … label. Cite only what that passage really says, and never cite it for facts, figures "
+    "or risks of the user's own case. No label is better than a wrong one.\n\n"
+)
+
+_CUT_OFF = {
+    "de": "**Achtung: Die Antwort hat die maximale Länge erreicht und ist unvollständig.**",
+    "en": "**Warning: the answer reached the maximum length and is incomplete.**",
+}
 
 
 _CONSULTING_QA_SYSTEM_PROMPT = """\
@@ -97,11 +103,7 @@ class ConsultingService:
         # 3. No grounding context found — don't waste an LLM call or speculate
         if not results:
             return QueryResponse(
-                answer=(
-                    "I could not find relevant information in the indexed frameworks "
-                    "to answer this question. Try rephrasing, or confirm that the "
-                    "relevant framework has been ingested."
-                ),
+                answer=_NOTHING_FOUND[detect_language(request.question)],
                 sources=[],
                 model=provider.default_chat_model,
                 input_tokens=0,
@@ -276,32 +278,22 @@ spaces. If the problem implies no technical/software solution at all, output not
 
         provider = get_llm_provider()
 
-        # Detect the input language ONCE — used both to lock the output language
-        # (deterministic, so the model can't drift to a third language) and to filter
-        # grounding chunks to the same language.
+        # Detect the input language ONCE: it sets the output language and the search language.
         input_text = "\n".join(request.inputs.values())
-        lang = _detect_language(input_text)
-        lang_name = "German" if lang == "de" else "English"
+        lang = detect_language(input_text)
+        lang_name = LANGUAGE_NAMES[lang]
 
-        # 2. Retrieve grounding chunks (skill seed + the user's input text), filtered to
-        #    the input language so a cross-lingual match can't flip the output language.
+        # 2. Retrieve framework passages on the skill's method. Asked in the input language, the
+        #    search prefers handbooks in that language, but can use one that exists only in the other.
         results: list[SearchResult] = []
         if request.top_k > 0:
-            embedder = Embedder(provider)
-            seed_query = f"{skill.retrieval_seed}\n{input_text}"
-            query_embedding = await embedder.embed_query(seed_query)
-            store = VectorStore(self._session)
-            candidates = await store.search(
+            query_embedding = await Embedder(provider).embed_query(skill.method_question[lang])
+            results = await VectorStore(self._session).search(
                 query_embedding.vector,
-                top_k=request.top_k * 3,
+                top_k=request.top_k,
                 app_name=self._app_name,
                 similarity_threshold=self._similarity_threshold,
             )
-            # Filter by the detected language of each chunk's CONTENT (the stored
-            # language metadata is often "unknown", so it can't be trusted here).
-            results = [
-                r for r in candidates if _detect_language(r.content) == lang
-            ][: request.top_k]
 
         # 3. Build numbered context + the user's structured input
         context = "\n\n".join(
@@ -321,22 +313,32 @@ spaces. If the problem implies no technical/software solution at all, output not
         )
         user_content = (
             f"Write the entire response in {lang_name}.\n\n"
-            + (f"Framework context:\n{context}\n\n" if context else "")
+            + (f"Framework context:\n{context}\n\n{_CITATION_RULE}" if context else "")
             + f"User input:\n{input_block}\n\n"
             + closing
         )
 
         # 4. Call the LLM
-        llm_response = await provider.complete(
-            [Message(role="user", content=user_content)],
-            system_prompt=skill.system_prompt,
-        )
+        messages = [Message(role="user", content=user_content)]
+        llm_response = await provider.complete(messages, system_prompt=skill.system_prompt)
+        input_tokens, output_tokens = llm_response.input_tokens, llm_response.output_tokens
+        if detect_language(llm_response.content) != lang:
+            # Happens now and then despite the instruction. Ask once more, never in a loop.
+            messages += [
+                Message(role="assistant", content=llm_response.content),
+                Message(role="user", content=f"Wrong language. Write the same artifact completely in {lang_name}."),
+            ]
+            llm_response = await provider.complete(messages, system_prompt=skill.system_prompt)
+            input_tokens += llm_response.input_tokens
+            output_tokens += llm_response.output_tokens
 
         # 5. Guarantee a draft disclaimer is present (CLAUDE.md: always mark as draft). Skills that
         # define their own closing disclaimer are trusted to emit it — don't stack the shared one.
         artifact = llm_response.content
         if skill.name == "consulting.analyze-stakeholders":
             artifact = repair_raci(artifact)
+        if llm_response.output_tokens >= settings.llm_max_tokens:
+            artifact = f"{artifact.rstrip()}\n\n{_CUT_OFF[lang]}"
         if not skill.owns_disclaimer and DRAFT_DISCLAIMER not in artifact:
             artifact = f"{artifact.rstrip()}\n\n{DRAFT_DISCLAIMER}"
 
@@ -358,6 +360,6 @@ spaces. If the problem implies no technical/software solution at all, output not
             artifact=artifact,
             sources=sources,
             model=llm_response.model,
-            input_tokens=llm_response.input_tokens,
-            output_tokens=llm_response.output_tokens,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
         )

@@ -20,7 +20,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.consulting_api.api.schemas import SourceReference, StructureRequest
-from apps.consulting_api.services.consulting_service import ConsultingService, _detect_language
+from apps.consulting_api.services.consulting_service import ConsultingService
+from apps.consulting_api.services.language import detect_language
 from apps.consulting_api.services.patterns import load_pattern_catalog
 from apps.consulting_api.services.skills import DRAFT_DISCLAIMER
 from apps.consulting_api.storage.engagement_models import Engagement
@@ -202,7 +203,7 @@ class EngagementService:
         # Pattern/knowledge steps cite the items passed in, not framework sources.
         if top_k == 0:
             return resp.artifact
-        lang = _detect_language("\n".join(inputs.values()))
+        lang = detect_language("\n".join(inputs.values()))
         return with_sources(resp.artifact, resp.sources, lang)
 
     async def _run_isolated(self, skill: str, inputs: dict[str, str], *, top_k: int = 6) -> str:
@@ -224,7 +225,7 @@ class EngagementService:
         engagement = Engagement(
             title=_title(initial_input),
             status="in_discovery",
-            language=_detect_language(initial_input),
+            language=detect_language(initial_input),
             initial_input=initial_input,
             initial_analysis=analysis,
             hypotheses=hypotheses,
