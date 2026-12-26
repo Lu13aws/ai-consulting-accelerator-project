@@ -1,11 +1,12 @@
 """structure_artifact without LLM/DB: what is searched, output language, cut-off answers."""
 
 import asyncio
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import pytest
 from apps.consulting_api.api.schemas import StructureRequest
-from apps.consulting_api.services import consulting_service
+from apps.consulting_api.services import consulting_service, usage
 from apps.consulting_api.services.consulting_service import ConsultingService
 from apps.consulting_api.services.eval_checks import check_method_sources
 from apps.consulting_api.services.language import detect_language
@@ -31,6 +32,19 @@ GERMAN = "Rechnungen werden manuell erfasst, Fehler passieren oft"
 )
 def test_detect_language(text: str, expected: str):
     assert detect_language(text) == expected
+
+
+@pytest.fixture(autouse=True)
+def saved(monkeypatch) -> list:
+    """The usage rows that would go to the platform database."""
+    rows = []
+
+    @asynccontextmanager
+    async def session():
+        yield SimpleNamespace(add=rows.append, begin=session)
+
+    monkeypatch.setattr(usage, "AsyncSessionLocal", session)
+    return rows
 
 
 def _run(monkeypatch, answers: list[str], output_tokens: int = 10):
@@ -97,3 +111,42 @@ def test_report_without_citations_fails_the_source_check():
     assert not check_method_sources("Kein Verweis.").passed
     assert not check_method_sources("- [1] bpmn (x)\n- [2] bpmn (x)").passed
     assert check_method_sources("- [1] bpmn (x)\n- [2] babok (y)").passed
+
+
+def test_every_model_call_is_counted_without_any_text(monkeypatch, saved):
+    _run(monkeypatch, ["The risk is high and must be checked.", "Das Risiko ist hoch und wird geprüft."])
+    assert [(r.app, r.source, r.status, r.model, r.input_tokens, r.output_tokens) for r in saved] == [
+        ("consulting", "other", "answered", "m", 5, 10)
+    ] * 2
+    stored = " ".join(str(getattr(r, c.key)) for r in saved for c in r.__table__.columns)
+    assert "Risiko" not in stored and "Rechnungen" not in stored
+
+
+def test_a_failed_call_is_counted_and_still_fails(saved):
+    class Failing:
+        default_chat_model = "m"
+
+        async def complete(self, messages):
+            raise ValueError("text of the case")
+
+    with pytest.raises(ValueError):
+        asyncio.run(usage.complete(Failing(), "backlog", []))
+    assert [(r.source, r.status, r.error_type) for r in saved] == [("backlog", "error", "ValueError")]
+
+
+def test_a_database_that_is_down_does_not_stop_the_answer(monkeypatch):
+    def down():
+        raise OSError
+
+    class Provider:
+        async def complete(self, messages):
+            return SimpleNamespace(content="ok", model="m", input_tokens=1, output_tokens=1)
+
+    monkeypatch.setattr(usage, "AsyncSessionLocal", down)
+    assert asyncio.run(usage.complete(Provider(), "backlog", [])).content == "ok"
+
+
+def test_steps_are_real_skills_and_fit_the_column():
+    limit = usage.ChatRequestMetric.source.type.length
+    assert all(get_skill(name) and len(step) <= limit for name, step in usage._STEPS.items())
+    assert len(usage.FRAMEWORK_QUESTION) <= limit

@@ -27,6 +27,7 @@ from apps.consulting_api.api.schemas import (
     StructureRequest,
     StructureResponse,
 )
+from apps.consulting_api.services import usage
 from apps.consulting_api.services.language import detect_language
 from apps.consulting_api.services.raci import repair_raci
 from apps.consulting_api.services.skills import DRAFT_DISCLAIMER, SKILLS, get_skill
@@ -126,7 +127,9 @@ class ConsultingService:
                 content=f"Context:\n{context}\n\nQuestion: {request.question}",
             ),
         ]
-        llm_response = await provider.complete(messages, system_prompt=self._system_prompt)
+        llm_response = await usage.complete(
+            provider, usage.FRAMEWORK_QUESTION, messages, system_prompt=self._system_prompt
+        )
 
         # 6. Source references for the UI (excerpt truncated to keep response lean)
         sources = [
@@ -167,7 +170,9 @@ spaces. If the problem implies no technical/software solution at all, output not
         retrieval — closes the vocabulary gap between business problems and technical knowledge.
         Returns "" when no technical solution is implied (so retrieval honestly finds nothing)."""
         provider = get_llm_provider()
-        response = await provider.complete(
+        response = await usage.complete(
+            provider,
+            usage.OTHER,
             [Message(role="user", content=text)],
             system_prompt=self._KEYWORD_SYSTEM_PROMPT,
             temperature=0,
@@ -270,7 +275,9 @@ spaces. If the problem implies no technical/software solution at all, output not
         room than a text artifact, because JSON that is cut off is lost completely."""
         skill = get_skill(skill_name)
         input_block = "\n\n".join(f"## {k}\n{v}" for k, v in inputs.items() if v.strip())
-        response = await get_llm_provider().complete(
+        response = await usage.complete(
+            get_llm_provider(),
+            usage.step_of(skill.name),
             [Message(role="user", content=f"Write all texts in {LANGUAGE_NAMES[lang]}.\n\n{input_block}")],
             system_prompt=skill.system_prompt,
             max_tokens=_JSON_MAX_TOKENS,
@@ -334,7 +341,8 @@ spaces. If the problem implies no technical/software solution at all, output not
 
         # 4. Call the LLM
         messages = [Message(role="user", content=user_content)]
-        llm_response = await provider.complete(messages, system_prompt=skill.system_prompt)
+        step = usage.step_of(skill.name)
+        llm_response = await usage.complete(provider, step, messages, system_prompt=skill.system_prompt)
         input_tokens, output_tokens = llm_response.input_tokens, llm_response.output_tokens
         if detect_language(llm_response.content) != lang:
             # Happens now and then despite the instruction. Ask once more, never in a loop.
@@ -342,7 +350,7 @@ spaces. If the problem implies no technical/software solution at all, output not
                 Message(role="assistant", content=llm_response.content),
                 Message(role="user", content=f"Wrong language. Write the same artifact completely in {lang_name}."),
             ]
-            llm_response = await provider.complete(messages, system_prompt=skill.system_prompt)
+            llm_response = await usage.complete(provider, step, messages, system_prompt=skill.system_prompt)
             input_tokens += llm_response.input_tokens
             output_tokens += llm_response.output_tokens
 

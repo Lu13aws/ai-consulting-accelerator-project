@@ -23,6 +23,7 @@ What makes it more than a prompt:
 - **No silent duplicates.** Before the handover the model compares the backlog with the open tickets of the target. For every overlap the person decides: use the existing ticket, extend it with a comment, or create a new one.
 - **The handover can be repeated.** It records each created ticket, continues after an error or timeout and creates no ticket twice.
 - **Access keys are not stored.** The GitHub or Jira token comes with the request and is neither saved nor logged on the server.
+- **Usage is counted, content is not.** Each model call leaves its step, model, token count and duration on the monitoring page of the AI platform.
 - **It measures itself.** After the approval the app shows the time from request to approval and how many drafted stories were kept unchanged.
 
 Beside the flow there is one more page: questions about methods, answered from the indexed handbooks

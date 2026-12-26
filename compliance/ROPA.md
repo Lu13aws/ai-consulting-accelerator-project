@@ -89,6 +89,17 @@
 | Retention | Until the account is deleted by the owner |
 | Recipients / processors | AWS only (not sent to OpenAI) |
 
+## Processing Activity 6 — Usage figures of the model calls
+| Field | Detail |
+|---|---|
+| Purpose | Show cost, duration and errors per step on the monitoring page of the AI platform |
+| Legal basis | Legitimate interest (cost control of the own demo) |
+| Data categories | Time, step, model, token counts, duration, error class. No prompt, answer, case or user |
+| Data subjects | None |
+| Storage | `chat_request_metrics` in `ai-platform-db-v2` — encrypted, VPC-private; the monitoring page shows totals only |
+| Retention | 12 months, deleted by the CleanupAgent of the platform |
+| Recipients / processors | AWS only |
+
 ---
 
 ## Sub-Processors
