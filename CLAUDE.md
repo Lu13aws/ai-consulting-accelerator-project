@@ -28,6 +28,8 @@ service for customers. The UI shows **one flow with two entries**, change reques
   every overlap; the server refuses a handover without comparison or with an open decision.
 - Tokens for GitHub and Jira come with each request. Never store or log them, never put them in
   `ai-platform/app-secrets` (shared with other Lambdas).
+- Every model call goes through `services/usage.py`, which stores step, model, tokens and duration (never text) in
+  `chat_request_metrics`. The monitoring page of the AI platform shows them; no own monitoring page here.
 - UI in German, design of bridging-data.com (Data Blue `#0700FE`, Montserrat, Exo 2, square edges).
 - Do not add tools to the UI. A new capability has to serve a step of the flow.
 - **Measure:** time from request to approved backlog and share of drafted stories kept unchanged. Baseline:
